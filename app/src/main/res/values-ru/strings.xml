@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FluxDisplay</string>
+
+    <!-- Системные компоненты: плитка, ярлык, уведомления -->
+    <string name="tile_emergency_reset">Сброс экрана FluxDisplay</string>
+    <string name="tile_refresh_rate">Герцовка FluxDisplay</string>
+    <string name="shortcut_emergency_reset_short">Сброс экрана</string>
+    <string name="shortcut_emergency_reset_long">Сброс разрешения и DPI</string>
+    <string name="notification_channel_monitor">Мониторинг герцовки</string>
+    <string name="notification_channel_monitor_desc">Событийный контроль частоты обновления и обход 60 Гц</string>
+    <string name="notification_monitor_title">FluxDisplay: контроль частоты активен</string>
+    <string name="notification_monitor_text">Отслеживание профилей приложений</string>
+
+    <!-- Toast-уведомления -->
+    <string name="toast_tile_reset_ok">Экран FluxDisplay сброшен</string>
+    <string name="toast_tile_reset_no_priv">Нет прав Root/Shizuku для сброса</string>
+    <string name="toast_shortcut_reset_ok">Разрешение и DPI сброшены</string>
+    <string name="toast_shortcut_reset_no_priv">Не удалось сбросить: проверьте Root/Shizuku</string>
+
+    <!-- Вкладки навигации -->
+    <string name="tab_display">Экран</string>
+    <string name="tab_apps">Приложения</string>
+    <string name="tab_system">Система</string>
+
+    <!-- Верхняя панель и права -->
+    <string name="priv_root">ROOT</string>
+    <string name="priv_shizuku">SHIZUKU</string>
+    <string name="priv_adb">ADB</string>
+    <string name="priv_secure_only">ADB LITE</string>
+    <string name="priv_request">ЗАПРОСИТЬ</string>
+    <string name="priv_no_access">НЕТ ДОСТУПА</string>
+    <string name="privilege_checking">Проверка прав…</string>
+    <string name="privilege_root_active">Привилегии Root активны (libsu)</string>
+    <string name="privilege_shizuku_active">Shizuku Binder активен</string>
+    <string name="privilege_adb_active">Локальный ADB TCP/IP активен</string>
+    <string name="privilege_secure_only_active">Автономный WRITE_SECURE_SETTINGS активен (герцовка и обход)</string>
+    <string name="privilege_shizuku_needs_perm">Shizuku запущен — требуется разрешение</string>
+    <string name="privilege_none">Нет Root / Shizuku / ADB</string>
+    <string name="privilege_shizuku_denied">Доступ Shizuku отклонён</string>
+    <string name="error_no_privileges">Нет прав Root, Shizuku или ADB</string>
+    <string name="error_shizuku_service_connect">Не удалось подключиться к Shizuku UserService</string>
+
+    <!-- Пресеты -->
+    <string name="preset_native">Родное</string>
+    <string name="preset_light">Лёгкий</string>
+    <string name="preset_balanced">Сбаланс.</string>
+    <string name="preset_saver">Эконом</string>
+    <string name="preset_1_5x">1.5× текст</string>
+    <string name="preset_2x">2× ультра</string>
+
+    <!-- Типы матриц -->
+    <string name="panel_type_ltpo">LTPO / VRR (%1$d–%2$d Гц)</string>
+    <string name="panel_type_adaptive_sync">Adaptive Sync (%1$d–%2$d Гц)</string>
+    <string name="panel_type_fixed">Фиксированная (%1$d Гц)</string>
+
+    <!-- Превью матрицы -->
+    <string name="metric_matrix">МАТРИЦА</string>
+    <string name="metric_target">ЦЕЛЕВОЕ</string>
+    <string name="metric_aspect">ФОРМАТ</string>
+    <string name="metric_scale">МАСШТАБ</string>
+    <string name="metric_dpi_unit">%1$d dpi</string>
+    <string name="metric_scale_value">%1$s%% (%2$s px)</string>
+
+    <!-- Экран -->
+    <string name="section_quick_presets">БЫСТРЫЕ ПРЕСЕТЫ</string>
+    <string name="section_aspect_calculator">КАЛЬКУЛЯТОР ПРОПОРЦИЙ</string>
+    <string name="field_width_px">Ширина (px)</string>
+    <string name="field_height_px">Высота (px)</string>
+    <string name="field_dpi_manual">DPI (вручную)</string>
+    <string name="field_dpi_auto">DPI (пропорц. авто)</string>
+    <string name="cd_auto_dpi">Авто-DPI</string>
+    <string name="btn_reset">Сброс</string>
+    <string name="btn_apply_10s">Применить (10с)</string>
+    <string name="tip_restart_systemui">Если после смены разрешения перестали работать жесты навигации (свайп домой) — нажмите «Перезапустить SystemUI» на вкладке Система.</string>
+
+    <!-- Диалог подтверждения -->
+    <string name="safety_title">ПОДТВЕРДИТЕ ИЗМЕНЕНИЯ</string>
+    <string name="safety_metrics">%1$d×%2$d  •  %3$d DPI</string>
+    <string name="safety_watchdog_pid">DEAD MAN\'S SWITCH  PID:%1$d</string>
+    <string name="safety_warning">Если не подтвердить, экран автоматически вернётся к заводским параметрам.</string>
+    <string name="btn_cancel">Отменить</string>
+    <string name="btn_keep">Оставить</string>
+
+    <!-- Приложения -->
+    <string name="filter_user">Пользовательские</string>
+    <string name="filter_system">Системные</string>
+    <string name="filter_configured">Настроенные</string>
+    <string name="service_status_stopped">Сервис: Остановлен</string>
+    <string name="service_status_sleeping">Сервис: Сон (экран выкл.)</string>
+    <string name="service_status_waiting">Сервис: Нет прав / ожидание</string>
+    <string name="service_status_active">Сервис: Активен (%1$s)</string>
+    <string name="service_last_package">Последний пакет: %1$s</string>
+    <string name="section_display_modes">РЕЖИМЫ ДИСПЛЕЯ</string>
+    <string name="search_apps_hint">Поиск по названию или пакету…</string>
+    <string name="cd_clear">Очистить</string>
+    <string name="apps_empty">Приложения не найдены</string>
+    <string name="hz_chip">%1$d Гц</string>
+    <string name="field_custom_hz">Своя частота (Гц)</string>
+    <string name="app_resolution_label">РАЗРЕШЕНИЕ</string>
+    <string name="overlay_hz_title">Оверлей телеметрии</string>
+    <string name="overlay_mode_hz">Только Гц</string>
+    <string name="overlay_mode_fps">Только FPS</string>
+    <string name="overlay_mode_hz_fps">Гц + FPS</string>
+    <string name="overlay_fps_requires_priv">Для чтения FPS нужен Root или Shizuku</string>
+    <string name="overlay_move_title">Переместить оверлей</string>
+    <string name="overlay_only_configured_title">Показывать только в выбранных приложениях</string>
+    <string name="section_backup">РЕЗЕРВНАЯ КОПИЯ</string>
+    <string name="btn_export_settings">Экспорт настроек</string>
+    <string name="btn_import_settings">Импорт настроек</string>
+    <string name="btn_ok">OK</string>
+
+    <!-- Режимы частоты -->
+    <string name="refresh_mode_default">По умолчанию</string>
+    <string name="refresh_mode_default_short">По умолч.</string>
+    <string name="refresh_mode_adaptive_option">Адаптивный (%1$d–%2$d Гц)</string>
+    <string name="refresh_mode_fixed_option">Фиксированный (%1$d Гц)</string>
+    <string name="refresh_badge_range">%1$d–%2$d Гц</string>
+    <string name="refresh_badge_fixed">%1$d Гц</string>
+    <string name="rate_summary_bypass">%1$d Гц (Обход)</string>
+    <string name="rate_summary_instant">%1$d Гц (0 мс)</string>
+    <string name="rate_summary_adaptive">%1$d–%2$d Гц (Адапт.)</string>
+    <string name="rate_summary_fixed">%1$d Гц (Фикс.)</string>
+    <string name="rate_summary_auto">%1$d–%2$d Гц (Авто)</string>
+
+    <!-- Бэкенды мониторинга -->
+    <string name="backend_idle">Остановлен</string>
+    <string name="backend_task_stack_root">TaskStackListener (Root)</string>
+    <string name="backend_task_stack_root_short">TaskStack</string>
+    <string name="backend_task_stack_shizuku">TaskStackListener (Shizuku)</string>
+    <string name="backend_task_stack_shizuku_short">TaskStack</string>
+    <string name="backend_usage_stats">UsageStats Fallback</string>
+    <string name="backend_usage_stats_short">UsageStats</string>
+    <string name="backend_sleeping">Сон (экран выкл.)</string>
+    <string name="backend_sleeping_short">Сон</string>
+
+    <!-- Система -->
+    <string name="section_privileges">ПРАВА ДОСТУПА</string>
+    <string name="priv_title_root">Root (libsu 6.0)</string>
+    <string name="priv_title_shizuku">Shizuku API (13.1.5)</string>
+    <string name="priv_title_adb">ADB (локальный TCP/IP)</string>
+    <string name="priv_title_secure_only">ADB Lite (WRITE_SECURE_SETTINGS)</string>
+    <string name="priv_title_none">Нет доступа</string>
+    <string name="btn_check">Проверить</string>
+    <string name="btn_request_shizuku">Запросить Shizuku</string>
+
+    <string name="section_adb_mode">ADB (БЕЗ ROOT / SHIZUKU)</string>
+    <string name="adb_option_a_title">Вариант А — Полный доступ (до перезагрузки)</string>
+    <string name="adb_option_a_desc">Включите «Отладку по Wi-Fi» (или выполните на ПК «adb tcpip 5555»), затем нажмите «Подключиться к ADB». Доступны смена разрешения, DPI, герцовки и обход 60 Гц.</string>
+    <string name="adb_port_label">Порт</string>
+    <string name="btn_adb_connect">Подключиться к ADB</string>
+    <string name="btn_adb_disconnect">Отключить ADB</string>
+    <string name="adb_option_b_title">Вариант Б — Автономный (герцовка и обход 60 Гц)</string>
+    <string name="adb_option_b_reopen_hint">После выполнения команды перезайдите в приложение, чтобы появился доступ.</string>
+    <string name="adb_option_b_desc">Выполните один раз с ПК — работает даже после перезагрузки без Shizuku и ADB.</string>
+    <string name="btn_copy_command">Копировать команду</string>
+
+    <string name="section_language">ЯЗЫК</string>
+    <string name="language_system">Системный</string>
+    <string name="language_english">English</string>
+    <string name="language_russian">Русский</string>
+
+    <string name="section_battery_bypass">ОБХОД ЭНЕРГОСБЕРЕЖЕНИЯ</string>
+    <string name="bypass_title">Обходить лимит 60 Гц в энергосбережении</string>
+    <string name="bypass_subtitle">Мгновенная перезапись 0 мс через ContentResolver (WRITE_SECURE_SETTINGS), превентивный device_config и контрольная проверка через 150 мс (AOSP / MIUI / HyperOS / OneUI / ColorOS).</string>
+
+    <string name="section_monitoring">СОБЫТИЙНЫЙ МОНИТОРИНГ</string>
+    <string name="monitor_title">Сервис профилей приложений</string>
+    <string name="monitor_subtitle">Без AccessibilityService. Усыпает при выключении экрана.</string>
+    <string name="telemetry_backend">БЭКЕНД</string>
+    <string name="telemetry_profile">ПРОФИЛЬ</string>
+    <string name="telemetry_package">ПАКЕТ</string>
+    <string name="global_profile_label">Глобальный профиль по умолчанию</string>
+    <string name="global_adaptive_btn">Адаптивный (%1$d–%2$d Гц)</string>
+    <string name="global_fixed_btn">Фикс. (%1$d Гц)</string>
+
+    <string name="section_emergency_reset">АВАРИЙНЫЙ СБРОС</string>
+    <string name="emergency_info">Доступны плитка «Сброс экрана FluxDisplay» в шторке быстрых настроек и ярлык при долгом нажатии на иконку приложения.</string>
+    <string name="btn_emergency_reset">Аварийный\nсброс</string>
+    <string name="btn_restart_systemui">Перезапустить\nSystemUI</string>
+
+    <!-- Баннеры статуса -->
+    <string name="banner_invalid_dimensions">Введите корректные значения ширины, высоты и DPI</string>
+    <string name="banner_apply_error">Ошибка применения: проверьте права Root/Shizuku</string>
+    <string name="banner_reset_ok">Экран сброшен к заводским параметрам</string>
+    <string name="banner_reset_no_priv">Нет прав Root/Shizuku для сброса</string>
+    <string name="banner_systemui_restarted">SystemUI перезапущен</string>
+    <string name="banner_systemui_no_priv">Нет прав Root/Shizuku для перезапуска SystemUI</string>
+    <string name="banner_shizuku_not_running">Служба Shizuku не запущена</string>
+    <string name="banner_monitor_started">Мониторинг герцовки запущен</string>
+    <string name="banner_monitor_stopped">Мониторинг герцовки остановлен</string>
+    <string name="banner_bypass_enabled">Обход лимита 60 Гц включён</string>
+    <string name="banner_bypass_disabled">Обход лимита 60 Гц отключён</string>
+    <string name="banner_adb_connected">Подключено к локальному ADB (127.0.0.1:%1$d)</string>
+    <string name="banner_adb_failed">Не удалось подключиться к 127.0.0.1:%1$d. Проверьте «Отладку по Wi-Fi» или выполните adb tcpip 5555.</string>
+    <string name="banner_adb_disconnected">Локальный ADB отключён</string>
+    <string name="banner_command_copied">Команда ADB скопирована в буфер обмена</string>
+    <string name="banner_overlay_enabled">Счетчик Гц включён</string>
+    <string name="banner_overlay_disabled">Счетчик Гц отключён</string>
+    <string name="banner_overlay_permission_needed">Выдайте разрешение «Поверх других окон»</string>
+    <string name="banner_export_ok">Резервная копия сохранена</string>
+    <string name="banner_export_failed">Не удалось сохранить копию</string>
+    <string name="banner_import_ok">Импортировано профилей: %1$d</string>
+    <string name="banner_import_failed">Некорректный файл резервной копии</string>
+    <string name="dialog_restart_systemui_title">Перезапустить SystemUI?</string>
+    <string name="dialog_restart_systemui_body">На некоторых кастомных прошивках (особенно Android 11) перезапуск SystemUI может перезагрузить устройство. Если в прошивке есть встроенный рестарт SystemUI — лучше использовать его.</string>
+    <string name="btn_confirm">Перезапустить</string>
+    <string name="tip_uninstall_reset">Android не даёт приложениям сбрасывать системные настройки при удалении. Нажмите «Аварийный сброс» перед удалением.</string>
+    <string name="charge_max_hz_title">Макс. Гц на зарядке</string>
+    <string name="low_battery_60hz_title">60 Гц при заряде ≤ 20%</string>
+    <string name="btn_quick_test_hz">Тест режима</string>
+    <string name="banner_quick_test_ok">Применено: %1$d Гц</string>
+    <string name="banner_quick_test_reverted">Ошибка — вернули прошлый режим</string>
+    <string name="btn_reset_app_profiles">Сбросить профили приложений</string>
+    <string name="banner_app_profiles_reset">Сброшено профилей: %1$d (системные ключи не тронуты)</string>
+    <string name="badge_launcher">РАБ. СТОЛ</string>
+    <string name="hint_adaptive_unsupported">Прошивка сообщает mDefaultRefreshRate=60 и mRefreshRateChangeable=false — адаптивный режим может залипать на 60 Гц. Лучше используйте Fixed.</string>
+</resources>

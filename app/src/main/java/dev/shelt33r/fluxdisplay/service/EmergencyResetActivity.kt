@@ -1,0 +1,29 @@
+package dev.shelt33r.fluxdisplay.service
+
+import android.app.Activity
+import android.os.Bundle
+import android.widget.Toast
+import dev.shelt33r.fluxdisplay.FluxDisplayApp
+import dev.shelt33r.fluxdisplay.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+class EmergencyResetActivity : Activity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val app = application as FluxDisplayApp
+        app.appScope.launch {
+            val res = app.container.safetyManager.emergencyReset()
+            launch(Dispatchers.Main) {
+                val msg = if (res.isSuccess) {
+                    getString(R.string.toast_shortcut_reset_ok)
+                } else {
+                    getString(R.string.toast_shortcut_reset_no_priv)
+                }
+                Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+        finish()
+    }
+}

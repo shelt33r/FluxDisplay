@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FluxDisplay</string>
+
+    <!-- System components: Tile, Shortcut, Notifications -->
+    <string name="tile_emergency_reset">FluxDisplay Screen Reset</string>
+    <string name="tile_refresh_rate">FluxDisplay Refresh Rate</string>
+    <string name="shortcut_emergency_reset_short">Reset screen</string>
+    <string name="shortcut_emergency_reset_long">Reset resolution &amp; DPI</string>
+    <string name="notification_channel_monitor">Refresh rate monitor</string>
+    <string name="notification_channel_monitor_desc">Event-driven refresh rate control and 60 Hz bypass</string>
+    <string name="notification_monitor_title">FluxDisplay: refresh rate monitor active</string>
+    <string name="notification_monitor_text">Tracking per-app display profiles</string>
+
+    <!-- Toasts -->
+    <string name="toast_tile_reset_ok">FluxDisplay screen reset complete</string>
+    <string name="toast_tile_reset_no_priv">No Root/Shizuku access to reset</string>
+    <string name="toast_shortcut_reset_ok">Resolution and DPI reset</string>
+    <string name="toast_shortcut_reset_no_priv">Failed to reset: check Root/Shizuku</string>
+
+    <!-- Navigation tabs -->
+    <string name="tab_display">Display</string>
+    <string name="tab_apps">Apps</string>
+    <string name="tab_system">System</string>
+
+    <!-- Top bar & Privileges -->
+    <string name="priv_root">ROOT</string>
+    <string name="priv_shizuku">SHIZUKU</string>
+    <string name="priv_adb">ADB</string>
+    <string name="priv_secure_only">ADB LITE</string>
+    <string name="priv_request">REQUEST</string>
+    <string name="priv_no_access">NO ACCESS</string>
+    <string name="privilege_checking">Checking privileges…</string>
+    <string name="privilege_root_active">Root privileges active (libsu)</string>
+    <string name="privilege_shizuku_active">Shizuku Binder active</string>
+    <string name="privilege_adb_active">Local ADB TCP/IP shell active</string>
+    <string name="privilege_secure_only_active">Standalone WRITE_SECURE_SETTINGS active (refresh rate &amp; bypass)</string>
+    <string name="privilege_shizuku_needs_perm">Shizuku running — permission required</string>
+    <string name="privilege_none">No Root / Shizuku / ADB connected</string>
+    <string name="privilege_shizuku_denied">Shizuku access denied</string>
+    <string name="error_no_privileges">No Root, Shizuku or ADB privileges</string>
+    <string name="error_shizuku_service_connect">Failed to connect to Shizuku UserService</string>
+
+    <!-- Presets -->
+    <string name="preset_native">Native</string>
+    <string name="preset_light">Light</string>
+    <string name="preset_balanced">Balanced</string>
+    <string name="preset_saver">Saver</string>
+    <string name="preset_1_5x">1.5× text</string>
+    <string name="preset_2x">2× ultra</string>
+
+    <!-- Panel types -->
+    <string name="panel_type_ltpo">LTPO / VRR (%1$d–%2$d Hz)</string>
+    <string name="panel_type_adaptive_sync">Adaptive Sync (%1$d–%2$d Hz)</string>
+    <string name="panel_type_fixed">Fixed (%1$d Hz)</string>
+
+    <!-- Matrix preview -->
+    <string name="metric_matrix">MATRIX</string>
+    <string name="metric_target">TARGET</string>
+    <string name="metric_aspect">ASPECT</string>
+    <string name="metric_scale">SCALE</string>
+    <string name="metric_dpi_unit">%1$d dpi</string>
+    <string name="metric_scale_value">%1$s%% (%2$s px)</string>
+
+    <!-- Display screen -->
+    <string name="section_quick_presets">QUICK PRESETS</string>
+    <string name="section_aspect_calculator">ASPECT CALCULATOR</string>
+    <string name="field_width_px">Width (px)</string>
+    <string name="field_height_px">Height (px)</string>
+    <string name="field_dpi_manual">DPI (manual)</string>
+    <string name="field_dpi_auto">DPI (proportional auto)</string>
+    <string name="cd_auto_dpi">Auto DPI</string>
+    <string name="btn_reset">Reset</string>
+    <string name="btn_apply_10s">Apply (10s)</string>
+    <string name="tip_restart_systemui">If navigation gestures (swipe home) stop working after changing resolution — tap “Restart SystemUI” on the System tab.</string>
+
+    <!-- Safety confirmation dialog -->
+    <string name="safety_title">CONFIRM CHANGES</string>
+    <string name="safety_metrics">%1$d×%2$d  •  %3$d DPI</string>
+    <string name="safety_watchdog_pid">DEAD MAN\'S SWITCH  PID:%1$d</string>
+    <string name="safety_warning">If not confirmed, the display will automatically revert to factory defaults.</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_keep">Keep</string>
+
+    <!-- Apps screen -->
+    <string name="filter_user">User</string>
+    <string name="filter_system">System</string>
+    <string name="filter_configured">Configured</string>
+    <string name="service_status_stopped">Service: Stopped</string>
+    <string name="service_status_sleeping">Service: Sleeping (screen off)</string>
+    <string name="service_status_waiting">Service: No access / waiting</string>
+    <string name="service_status_active">Service: Active (%1$s)</string>
+    <string name="service_last_package">Last package: %1$s</string>
+    <string name="section_display_modes">DISPLAY MODES</string>
+    <string name="search_apps_hint">Search by name or package…</string>
+    <string name="cd_clear">Clear</string>
+    <string name="apps_empty">No apps found</string>
+    <string name="hz_chip">%1$d Hz</string>
+    <string name="field_custom_hz">Custom refresh rate (Hz)</string>
+    <string name="app_resolution_label">RESOLUTION</string>
+    <string name="overlay_hz_title">Telemetry overlay</string>
+    <string name="overlay_mode_hz">Hz only</string>
+    <string name="overlay_mode_fps">FPS only</string>
+    <string name="overlay_mode_hz_fps">Hz + FPS</string>
+    <string name="overlay_fps_requires_priv">FPS reading requires Root or Shizuku</string>
+    <string name="overlay_move_title">Move overlay</string>
+    <string name="overlay_only_configured_title">Show only in configured apps</string>
+    <string name="section_backup">BACKUP</string>
+    <string name="btn_export_settings">Export settings</string>
+    <string name="btn_import_settings">Import settings</string>
+    <string name="btn_ok">OK</string>
+
+    <!-- Refresh modes & applied rate summaries -->
+    <string name="refresh_mode_default">Default</string>
+    <string name="refresh_mode_default_short">Default</string>
+    <string name="refresh_mode_adaptive_option">Adaptive (%1$d–%2$d Hz)</string>
+    <string name="refresh_mode_fixed_option">Fixed (%1$d Hz)</string>
+    <string name="refresh_badge_range">%1$d–%2$d Hz</string>
+    <string name="refresh_badge_fixed">%1$d Hz</string>
+    <string name="rate_summary_bypass">%1$d Hz (Bypass)</string>
+    <string name="rate_summary_instant">%1$d Hz (0 ms)</string>
+    <string name="rate_summary_adaptive">%1$d–%2$d Hz (Adaptive)</string>
+    <string name="rate_summary_fixed">%1$d Hz (Fixed)</string>
+    <string name="rate_summary_auto">%1$d–%2$d Hz (Auto)</string>
+
+    <!-- Monitor backends -->
+    <string name="backend_idle">Stopped</string>
+    <string name="backend_task_stack_root">TaskStackListener (Root)</string>
+    <string name="backend_task_stack_root_short">TaskStack</string>
+    <string name="backend_task_stack_shizuku">TaskStackListener (Shizuku)</string>
+    <string name="backend_task_stack_shizuku_short">TaskStack</string>
+    <string name="backend_usage_stats">UsageStats Fallback</string>
+    <string name="backend_usage_stats_short">UsageStats</string>
+    <string name="backend_sleeping">Sleeping (screen off)</string>
+    <string name="backend_sleeping_short">Sleep</string>
+
+    <!-- System screen -->
+    <string name="section_privileges">PRIVILEGES</string>
+    <string name="priv_title_root">Root (libsu 6.0)</string>
+    <string name="priv_title_shizuku">Shizuku API (13.1.5)</string>
+    <string name="priv_title_adb">ADB (Local TCP/IP)</string>
+    <string name="priv_title_secure_only">ADB Lite (WRITE_SECURE_SETTINGS)</string>
+    <string name="priv_title_none">No access</string>
+    <string name="btn_check">Check</string>
+    <string name="btn_request_shizuku">Request Shizuku</string>
+
+    <string name="section_adb_mode">ADB (NO ROOT / SHIZUKU)</string>
+    <string name="adb_option_a_title">Option A — Full access (until reboot)</string>
+    <string name="adb_option_a_desc">Enable Wireless Debugging (or run “adb tcpip 5555” on PC), then tap Connect. Allows changing resolution, DPI, refresh rate and Battery Saver bypass.</string>
+    <string name="adb_port_label">Port</string>
+    <string name="btn_adb_connect">Connect to ADB</string>
+    <string name="btn_adb_disconnect">Disconnect ADB</string>
+    <string name="adb_option_b_title">Option B — Standalone (refresh rate &amp; 60 Hz bypass)</string>
+    <string name="adb_option_b_reopen_hint">After running the command, reopen the app to apply access.</string>
+    <string name="adb_option_b_desc">Run once from PC — works even after reboot without Shizuku or ADB daemon.</string>
+    <string name="btn_copy_command">Copy command</string>
+
+    <string name="section_language">LANGUAGE</string>
+    <string name="language_system">System</string>
+    <string name="language_english">English</string>
+    <string name="language_russian">Русский</string>
+
+    <string name="section_battery_bypass">BATTERY SAVER BYPASS</string>
+    <string name="bypass_title">Bypass 60 Hz limit in Battery Saver</string>
+    <string name="bypass_subtitle">Instant 0 ms ContentResolver write (WRITE_SECURE_SETTINGS), preemptive device_config and 150 ms control check (AOSP / MIUI / HyperOS / OneUI / ColorOS).</string>
+
+    <string name="section_monitoring">EVENT-DRIVEN MONITORING</string>
+    <string name="monitor_title">Per-app profiles service</string>
+    <string name="monitor_subtitle">No AccessibilityService. Sleeps when the screen turns off.</string>
+    <string name="telemetry_backend">BACKEND</string>
+    <string name="telemetry_profile">PROFILE</string>
+    <string name="telemetry_package">PACKAGE</string>
+    <string name="global_profile_label">Global default profile</string>
+    <string name="global_adaptive_btn">Adaptive (%1$d–%2$d Hz)</string>
+    <string name="global_fixed_btn">Fixed (%1$d Hz)</string>
+
+    <string name="section_emergency_reset">EMERGENCY RESET</string>
+    <string name="emergency_info">Includes a “FluxDisplay Screen Reset” Quick Settings tile and a long-press app shortcut.</string>
+    <string name="btn_emergency_reset">Emergency\nReset</string>
+    <string name="btn_restart_systemui">Restart\nSystemUI</string>
+
+    <!-- Status banners -->
+    <string name="banner_invalid_dimensions">Enter valid width, height and DPI values</string>
+    <string name="banner_apply_error">Apply failed: check Root/Shizuku privileges</string>
+    <string name="banner_reset_ok">Display reset to factory defaults</string>
+    <string name="banner_reset_no_priv">No Root/Shizuku privileges to reset</string>
+    <string name="banner_systemui_restarted">SystemUI restarted</string>
+    <string name="banner_systemui_no_priv">No Root/Shizuku privileges to restart SystemUI</string>
+    <string name="banner_shizuku_not_running">Shizuku service is not running</string>
+    <string name="banner_monitor_started">Refresh rate monitor started</string>
+    <string name="banner_monitor_stopped">Refresh rate monitor stopped</string>
+    <string name="banner_bypass_enabled">60 Hz bypass enabled</string>
+    <string name="banner_bypass_disabled">60 Hz bypass disabled</string>
+    <string name="banner_adb_connected">Connected to local ADB (127.0.0.1:%1$d)</string>
+    <string name="banner_adb_failed">Failed to connect to 127.0.0.1:%1$d. Check Wireless Debugging or run adb tcpip 5555.</string>
+    <string name="banner_adb_disconnected">Local ADB disconnected</string>
+    <string name="banner_command_copied">ADB command copied to clipboard</string>
+    <string name="banner_overlay_enabled">Hz overlay enabled</string>
+    <string name="banner_overlay_disabled">Hz overlay disabled</string>
+    <string name="banner_overlay_permission_needed">Grant Display over other apps permission</string>
+    <string name="banner_export_ok">Backup exported</string>
+    <string name="banner_export_failed">Failed to export backup</string>
+    <string name="banner_import_ok">Imported %1$d app profiles</string>
+    <string name="banner_import_failed">Invalid backup file</string>
+    <string name="dialog_restart_systemui_title">Restart SystemUI?</string>
+    <string name="dialog_restart_systemui_body">On some custom ROMs (especially Android 11), restarting SystemUI may reboot the device. If your ROM has a built-in SystemUI restart, prefer using it instead.</string>
+    <string name="btn_confirm">Restart</string>
+    <string name="tip_uninstall_reset">Android does not let apps reset system settings on uninstall. Tap Emergency Reset before uninstalling.</string>
+    <string name="charge_max_hz_title">Max Hz while charging</string>
+    <string name="low_battery_60hz_title">60 Hz when battery ≤ 20%</string>
+    <string name="btn_quick_test_hz">Test mode</string>
+    <string name="banner_quick_test_ok">Applied: %1$d Hz</string>
+    <string name="banner_quick_test_reverted">Failed — restored previous mode</string>
+    <string name="btn_reset_app_profiles">Reset app profiles</string>
+    <string name="banner_app_profiles_reset">Cleared %1$d app profiles (system keys untouched)</string>
+    <string name="badge_launcher">HOME</string>
+    <string name="hint_adaptive_unsupported">This ROM reports mDefaultRefreshRate=60 and mRefreshRateChangeable=false — Adaptive may stay at 60 Hz. Use Fixed instead.</string>
+</resources>
