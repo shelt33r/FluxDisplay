@@ -1,10 +1,7 @@
 **[English](README.md) | [Русский](README_RU.md)**
 
-<p align="center">
-  <img src=".github/assets/icon.png" width="96" height="96" alt="FluxDisplay" />
-</p>
-
 # FluxDisplay
+![FluxDisplay](.github/assets/header.png)
 
 ![Android](https://img.shields.io/badge/Android-9.0%2B%20(API%2028%E2%80%9335)-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.1.0-7F52FF?logo=kotlin&logoColor=white)
