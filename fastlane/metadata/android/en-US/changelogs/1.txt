@@ -1,0 +1,5 @@
+- Initial v1.0.0 release of FluxDisplay for Android
+- Proportional resolution and DPI calculator with quick scaling presets and atomic apply
+- Per-app Adaptive and Fixed refresh rate profiles via TaskStackListener with UsageStats fallback
+- Universal 60 Hz Battery Saver bypass and Root, Shizuku, ADB, and ADB LITE modes
+- Multi-layer safety with 10s confirmation and detached Dead Man's Switch rollback

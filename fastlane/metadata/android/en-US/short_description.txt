@@ -1,0 +1,1 @@
+Control screen resolution, DPI, per-app refresh rate and 60 Hz bypass

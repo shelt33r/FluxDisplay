@@ -1,0 +1,34 @@
+FluxDisplay is an ultra-efficient Android utility built with Kotlin and Jetpack Compose (Material 3) for precise control over screen resolution, DPI, and per-app adaptive or fixed refresh rates in a True OLED Black UI.
+
+Automatic Display Matrix Detection
+- Queries supported display modes and classifies your physical panel automatically as LTPO/VRR, Adaptive Sync, or Fixed
+- Live aspect-ratio matrix preview widget with dynamic pixel grid density
+
+Proportional Resolution and DPI Calculator
+- Reads factory physical size and density directly from wm size and wm density
+- Two-way linked width and height calculator with even-integer rounding to prevent rendering artifacts
+- Automatic proportional DPI calculation with manual override and one-tap reset
+- Quick scaling presets: 100%, 90%, 85%, 75%, 66.6%, and 50%
+- Atomic single-command application (wm size and wm density)
+
+Per-App Refresh Rate Profiles
+- Assign Default, Adaptive (min to target Hz), or Fixed (target Hz) profiles to any user or system app
+- Event-driven foreground tracking via TaskStackListener without heavy AccessibilityService
+- Automatic UsageStatsManager fallback with screen-off pause to save battery
+- Live diagnostics strip showing active backend, rate profile, and foreground package
+
+Universal 60 Hz Battery Saver Bypass
+- Instant zero-flicker refresh rate override across AOSP, MIUI/HyperOS, Samsung OneUI, and ColorOS/OxygenOS
+- Preemptive device_config lock and multi-ROM fallback including SurfaceFlinger mode locking
+
+Operating Modes (Root / Shizuku / ADB)
+- Root (libsu 6.0): full shell access and native RootService binder IPC
+- Shizuku (API 13.1.5): rootless privileged shell and UserService binder proxying
+- Built-in Wireless ADB TCP/IP client: full access without Root or Shizuku
+- Standalone ADB LITE mode (WRITE_SECURE_SETTINGS): refresh rate and 60 Hz bypass that survive reboot
+
+Multi-Layer Safety System
+- 10-second confirmation dialog with countdown
+- Detached hardware Dead Man's Switch auto-resets resolution and DPI after 12 seconds if unconfirmed
+- Emergency Reset button, Quick Settings tile, app shortcut, and automatic gesture overlay reload
+- Bilingual English and Russian interface with Android 13+ per-app language support
