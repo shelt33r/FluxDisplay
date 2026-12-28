@@ -75,12 +75,14 @@ class AppMonitorService : Service() {
     }
 
     private fun handleBatteryChanged(intent: Intent) {
+        val rm = (application as FluxDisplayApp).container.refreshRateManager
         val settings = latestSettings
         if (!settings.chargeMaxHzEnabled && !settings.lowBattery60HzEnabled) {
+            rm.isLowBattery60OverrideActive = false
             if (lastBatteryOverride != null) {
                 lastBatteryOverride = null
                 serviceScope.launch {
-                    (application as FluxDisplayApp).container.refreshRateManager.reapplyCurrentProfile(force = false)
+                    rm.reapplyCurrentProfile(force = false)
                 }
             }
             return
@@ -97,10 +99,11 @@ class AppMonitorService : Service() {
             else -> null
         }
 
+        rm.isLowBattery60OverrideActive = (overrideKey == "LOW_BATTERY_60")
+
         if (overrideKey == lastBatteryOverride) return
         lastBatteryOverride = overrideKey
 
-        val rm = (application as FluxDisplayApp).container.refreshRateManager
         serviceScope.launch {
             val rates = rm.supportedRates.value.sorted()
             when (overrideKey) {
@@ -167,7 +170,10 @@ class AppMonitorService : Service() {
         }
 
         ensureNotificationChannel()
-        startForegroundWithType()
+        if (!startForegroundWithType()) {
+            stopSelf()
+            return
+        }
         registerScreenReceiver()
         _isRunning.value = true
 
@@ -183,7 +189,10 @@ class AppMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForegroundWithType()
+        if (!startForegroundWithType()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         return START_STICKY
     }
 
@@ -222,7 +231,7 @@ class AppMonitorService : Service() {
         super.onDestroy()
     }
 
-    private fun startForegroundWithType() {
+    private fun startForegroundWithType(): Boolean = runCatching {
         val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
@@ -233,7 +242,7 @@ class AppMonitorService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-    }
+    }.isSuccess
 
     private fun ensureNotificationChannel() {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -310,9 +319,11 @@ class AppMonitorService : Service() {
         private val _backendState = MutableStateFlow(MonitorBackend.IDLE)
         val backendState: StateFlow<MonitorBackend> = _backendState.asStateFlow()
 
-        fun start(context: Context) {
+        fun start(context: Context): Boolean {
             val intent = Intent(context, AppMonitorService::class.java)
-            ContextCompat.startForegroundService(context, intent)
+            return runCatching {
+                ContextCompat.startForegroundService(context, intent)
+            }.isSuccess
         }
 
         fun stop(context: Context) {

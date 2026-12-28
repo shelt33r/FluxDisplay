@@ -302,6 +302,14 @@ fun DisplayScreen(
             modifier = Modifier.padding(horizontal = 4.dp)
         )
 
+        Text(
+            text = stringResource(R.string.tip_hw_overlays_video),
+            color = TextMuted,
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+
         Spacer(
             modifier = Modifier
                 .navigationBarsPadding()

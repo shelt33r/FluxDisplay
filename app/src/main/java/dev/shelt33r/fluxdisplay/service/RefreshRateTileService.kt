@@ -7,18 +7,27 @@ import dev.shelt33r.fluxdisplay.FluxDisplayApp
 import dev.shelt33r.fluxdisplay.R
 import dev.shelt33r.fluxdisplay.data.AppRefreshProfile
 import dev.shelt33r.fluxdisplay.data.RefreshMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class RefreshRateTileService : TileService() {
+
+    private val tileScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onStartListening() {
         super.onStartListening()
         val app = application as FluxDisplayApp
-        app.appScope.launch {
+        tileScope.launch {
             val settings = app.container.preferencesRepository.globalSettingsFlow.first()
             val panel = app.container.refreshRateManager.panelInfo.value
-            updateTileUi(settings.globalProfile, panel.minHz, panel.maxHz)
+            withContext(Dispatchers.Main) {
+                updateTileUi(settings.globalProfile, panel.minHz, panel.maxHz)
+            }
         }
     }
 
@@ -56,28 +65,38 @@ class RefreshRateTileService : TileService() {
 
             repo.setGlobalProfile(next)
             rm.applyProfile(next, force = true)
-            if (settings.batterySaverBypassEnabled) {
+            if (settings.batterySaverBypassEnabled && rm.isPowerSaveModeActive() && !rm.isLowBattery60OverrideActive) {
                 rm.applyPreemptiveDeviceConfig(next.targetHz)
             }
-            updateTileUi(next, panel.minHz, maxHz)
+            withContext(Dispatchers.Main) {
+                updateTileUi(next, panel.minHz, maxHz)
+            }
         }
     }
 
+    override fun onDestroy() {
+        tileScope.cancel()
+        super.onDestroy()
+    }
+
     private fun updateTileUi(profile: AppRefreshProfile, minHz: Int, maxHz: Int) {
-        val tile = qsTile ?: return
-        val subtitleText = when (profile.mode) {
-            RefreshMode.FIXED -> getString(R.string.refresh_badge_fixed, profile.targetHz)
-            RefreshMode.ADAPTIVE, RefreshMode.DEFAULT ->
-                getString(R.string.refresh_badge_range, minOf(minHz, maxHz), profile.targetHz)
+        runCatching {
+            val tile = qsTile ?: return
+            val appCtx = applicationContext
+            val subtitleText = when (profile.mode) {
+                RefreshMode.FIXED -> appCtx.getString(R.string.refresh_badge_fixed, profile.targetHz)
+                RefreshMode.ADAPTIVE, RefreshMode.DEFAULT ->
+                    appCtx.getString(R.string.refresh_badge_range, minOf(minHz, maxHz), profile.targetHz)
+            }
+            tile.state = if (profile.mode == RefreshMode.FIXED && profile.targetHz <= 60) {
+                Tile.STATE_INACTIVE
+            } else {
+                Tile.STATE_ACTIVE
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                tile.subtitle = subtitleText
+            }
+            tile.updateTile()
         }
-        tile.state = if (profile.mode == RefreshMode.FIXED && profile.targetHz <= 60) {
-            Tile.STATE_INACTIVE
-        } else {
-            Tile.STATE_ACTIVE
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = subtitleText
-        }
-        tile.updateTile()
     }
 }

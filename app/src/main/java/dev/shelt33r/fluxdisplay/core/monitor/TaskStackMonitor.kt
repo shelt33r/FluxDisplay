@@ -8,7 +8,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.StringRes
 import com.topjohnwu.superuser.ipc.RootService
@@ -121,6 +123,7 @@ class TaskStackMonitor(
                     startTaskStackWatchdog()
                     return
                 }
+                stopInternal(markSleeping = false)
                 startUsageStatsFallback()
             }
             PrivilegeMode.SHIZUKU -> {
@@ -136,6 +139,7 @@ class TaskStackMonitor(
                     startTaskStackWatchdog()
                     return
                 }
+                stopInternal(markSleeping = false)
                 startUsageStatsFallback()
             }
             PrivilegeMode.ADB_LOCAL,
@@ -171,10 +175,10 @@ class TaskStackMonitor(
         shizukuTaskListener = null
         shizukuAtm = null
 
-        runCatching {
-            rootMonitor?.stopMonitoring()
-            if (rootBound) {
-                RootService.unbind(rootServiceConnection)
+        runCatching { rootMonitor?.stopMonitoring() }
+        if (rootBound) {
+            Handler(Looper.getMainLooper()).post {
+                runCatching { RootService.unbind(rootServiceConnection) }
             }
         }
         rootMonitor = null
@@ -192,7 +196,19 @@ class TaskStackMonitor(
                 val intent = Intent(context, RootTaskMonitorService::class.java)
                 RootService.bind(intent, rootServiceConnection)
             }
-            val monitor = withTimeoutOrNull(4000L) { deferred.await() } ?: return false
+            val monitor = try {
+                withTimeoutOrNull(4000L) { deferred.await() }
+            } finally {
+                if (pendingRootBind === deferred) pendingRootBind = null
+            } ?: run {
+                if (rootBound) {
+                    Handler(Looper.getMainLooper()).post {
+                        runCatching { RootService.unbind(rootServiceConnection) }
+                    }
+                    rootBound = false
+                }
+                return false
+            }
             val started = monitor.startMonitoring(rootCallback)
             if (started) {
                 val initial = runCatching { monitor.topPackageName }.getOrNull()
@@ -200,6 +216,15 @@ class TaskStackMonitor(
                     lastTaskStackCallbackMs = SystemClock.elapsedRealtime()
                     reportPackage(initial)
                 }
+            } else {
+                runCatching { monitor.stopMonitoring() }
+                if (rootBound) {
+                    Handler(Looper.getMainLooper()).post {
+                        runCatching { RootService.unbind(rootServiceConnection) }
+                    }
+                    rootBound = false
+                }
+                rootMonitor = null
             }
             started
         } catch (e: CancellationException) {
@@ -233,6 +258,11 @@ class TaskStackMonitor(
             }
             true
         } catch (_: Throwable) {
+            runCatching {
+                shizukuTaskListener?.let { listener ->
+                    shizukuAtm?.unregisterTaskStackListener(listener)
+                }
+            }
             shizukuAtm = null
             shizukuTaskListener = null
             false

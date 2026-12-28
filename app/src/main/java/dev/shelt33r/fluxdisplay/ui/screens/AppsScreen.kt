@@ -638,6 +638,14 @@ private fun AppProfileCard(
                                 }
                             }
                         }
+                        if (profile.resolutionScale != AppResolutionScale.DEFAULT) {
+                            Text(
+                                text = stringResource(R.string.tip_hw_overlays_video),
+                                color = TextMuted,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp
+                            )
+                        }
                     }
                 }
             }

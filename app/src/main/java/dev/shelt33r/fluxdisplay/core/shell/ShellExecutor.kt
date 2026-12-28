@@ -87,6 +87,8 @@ class ShellExecutor(private val context: Context) {
 
     private val binderDeadListener = Shizuku.OnBinderDeadListener {
         shizukuService = null
+        pendingConnection?.complete(null)
+        pendingConnection = null
         updateStateFromProbe()
     }
 
@@ -338,10 +340,14 @@ class ShellExecutor(private val context: Context) {
             pendingConnection = null
             return@withLock null
         }
-        withTimeoutOrNull(SHIZUKU_BIND_TIMEOUT_MS) {
-            deferred.await()
-        }.also {
-            if (it == null) pendingConnection = null
+        try {
+            withTimeoutOrNull(SHIZUKU_BIND_TIMEOUT_MS) {
+                deferred.await()
+            }
+        } finally {
+            if (pendingConnection === deferred) {
+                pendingConnection = null
+            }
         }
     }
 

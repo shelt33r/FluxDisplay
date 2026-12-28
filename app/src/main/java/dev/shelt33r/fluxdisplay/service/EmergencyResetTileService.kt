@@ -21,15 +21,16 @@ class EmergencyResetTileService : TileService() {
     override fun onClick() {
         super.onClick()
         val app = application as FluxDisplayApp
+        val appContext = applicationContext
         app.appScope.launch {
             val res = app.container.safetyManager.emergencyReset()
             val message = if (res.isSuccess) {
-                getString(R.string.toast_tile_reset_ok)
+                appContext.getString(R.string.toast_tile_reset_ok)
             } else {
-                getString(R.string.toast_tile_reset_no_priv)
+                appContext.getString(R.string.toast_tile_reset_no_priv)
             }
             launch(Dispatchers.Main) {
-                Toast.makeText(this@EmergencyResetTileService, message, Toast.LENGTH_SHORT).show()
+                Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
             }
         }
     }

@@ -73,6 +73,7 @@
     <string name="btn_reset">Reset</string>
     <string name="btn_apply_10s">Apply (10s)</string>
     <string name="tip_restart_systemui">If navigation gestures (swipe home) stop working after changing resolution — tap “Restart SystemUI” on the System tab.</string>
+    <string name="tip_hw_overlays_video">Note: at non-native resolution, video may flicker (sharp/blurry) because Android switches between HW overlays (HWC) and GPU composition. This cannot be fixed without trade-offs — use 100% resolution or “Disable HW overlays” in Developer Options (higher battery usage).</string>
 
     <!-- Safety confirmation dialog -->
     <string name="safety_title">CONFIRM CHANGES</string>
@@ -162,7 +163,7 @@
 
     <string name="section_battery_bypass">BATTERY SAVER BYPASS</string>
     <string name="bypass_title">Bypass 60 Hz limit in Battery Saver</string>
-    <string name="bypass_subtitle">Instant 0 ms ContentResolver write (WRITE_SECURE_SETTINGS), preemptive device_config and 150 ms control check (AOSP / MIUI / HyperOS / OneUI / ColorOS).</string>
+    <string name="bypass_subtitle">Instant 0 ms ContentResolver write (WRITE_SECURE_SETTINGS), preemptive device_config and 150 ms control check (AOSP / MIUI / HyperOS / OneUI / ColorOS). Note: while Battery Saver is active, bypass forces a fixed refresh rate — adaptive/VRR mode is unavailable.</string>
 
     <string name="section_monitoring">EVENT-DRIVEN MONITORING</string>
     <string name="monitor_title">Per-app profiles service</string>

@@ -26,7 +26,13 @@ class AppContainer(
     val resolutionManager = ResolutionManager(context, shellExecutor)
     val safetyManager = SafetyManager(context, shellExecutor, resolutionManager, appScope)
     val refreshRateManager = RefreshRateManager(context, shellExecutor, preferencesRepository)
-    val hzOverlayManager = HzOverlayManager(context, shellExecutor, appScope)
+    val hzOverlayManager = HzOverlayManager(context, shellExecutor, appScope).apply {
+        setOnPositionSaved { x, y ->
+            appScope.launch {
+                preferencesRepository.setOverlayPosition(x, y)
+            }
+        }
+    }
 }
 
 class FluxDisplayApp : Application() {

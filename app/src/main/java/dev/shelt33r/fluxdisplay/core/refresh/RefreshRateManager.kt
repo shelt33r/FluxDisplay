@@ -2,6 +2,7 @@ package dev.shelt33r.fluxdisplay.core.refresh
 
 import android.content.Context
 import android.hardware.display.DisplayManager
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display
@@ -42,6 +43,24 @@ class RefreshRateManager(
 
     private val _activePackage = MutableStateFlow<String?>(null)
     val activePackage: StateFlow<String?> = _activePackage.asStateFlow()
+
+    @Volatile
+    var isLowBattery60OverrideActive: Boolean = false
+
+    fun isPowerSaveModeActive(): Boolean {
+        val pmActive = runCatching {
+            (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+        }.getOrDefault(false)
+        val settingActive = runCatching {
+            Settings.Global.getInt(context.contentResolver, "low_power", 0) == 1
+        }.getOrDefault(false)
+        return pmActive || settingActive
+    }
+
+    suspend fun releaseBypassAndRestoreProfile() {
+        lastCommandSignature = null
+        reapplyCurrentProfile(force = true)
+    }
 
     private val _lastAppliedSummary = MutableStateFlow("—")
     val lastAppliedSummary: StateFlow<String> = _lastAppliedSummary.asStateFlow()
@@ -118,9 +137,7 @@ class RefreshRateManager(
 
         val bypassEnabled = preferencesRepository.globalSettingsFlow.first().batterySaverBypassEnabled
         val summary = formatSummary(resolved)
-        val lowPowerActive = bypassEnabled && runCatching {
-            Settings.Global.getInt(context.contentResolver, "low_power", 0) == 1
-        }.getOrDefault(false)
+        val lowPowerActive = bypassEnabled && !isLowBattery60OverrideActive && isPowerSaveModeActive()
         val signature = "${resolved.mode.name}:${resolved.minHz}:${resolved.peakHz}:$bypassEnabled:$lowPowerActive"
         if (!force && signature == lastCommandSignature) {
             return
@@ -146,12 +163,12 @@ class RefreshRateManager(
         }
 
         // Full enforcement path: skip slow `settings` subprocesses if ContentResolver already succeeded,
-        // and only run `device_config` on explicit/forced applies to avoid jitter during rapid switching
+        // and only run `device_config` on explicit/forced applies while Battery Saver is actually active
         val command = UniversalRefreshCommandBuilder.buildProfileApplyCommand(
             mode = resolved.mode,
             minHz = resolved.minHz,
             targetHz = resolved.peakHz,
-            updateDeviceConfig = bypassEnabled && force,
+            updateDeviceConfig = lowPowerActive && force,
             surfaceFlingerModeIndex = resolved.surfaceFlingerModeIndex,
             skipSettings = instantOk
         )
@@ -167,6 +184,9 @@ class RefreshRateManager(
     }
 
     suspend fun executeUniversalBypass(profile: ResolvedRefreshProfile) {
+        if (!isPowerSaveModeActive() || isLowBattery60OverrideActive) {
+            return
+        }
         cachedTargetHz = profile.targetHz
         cachedMode = profile.mode
         val command = UniversalRefreshCommandBuilder.buildBypassCommand(
@@ -178,7 +198,7 @@ class RefreshRateManager(
         val result = shellExecutor.exec(command)
         markSelfWrite()
         if (result.isSuccess) {
-            lastCommandSignature = "${profile.mode.name}:${profile.minHz}:${profile.peakHz}:true"
+            lastCommandSignature = "${profile.mode.name}:${profile.minHz}:${profile.peakHz}:true:true"
             _currentAppliedTargetHz.value = profile.targetHz
             _lastAppliedSummary.value = context.getString(R.string.rate_summary_bypass, profile.targetHz)
         }
@@ -246,6 +266,9 @@ class RefreshRateManager(
     }
 
     suspend fun applyPreemptiveDeviceConfig(targetHz: Int? = null) {
+        if (!isPowerSaveModeActive() || isLowBattery60OverrideActive) {
+            return
+        }
         val profile = resolveCurrentProfile()
         val hz = (targetHz ?: profile.targetHz).coerceIn(1, 240)
         cachedTargetHz = hz

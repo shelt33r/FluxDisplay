@@ -415,11 +415,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             container.preferencesRepository.setBatterySaverBypassEnabled(enabled)
             if (enabled) {
-                container.refreshRateManager.applyPreemptiveDeviceConfig()
+                val rm = container.refreshRateManager
+                if (rm.isPowerSaveModeActive() && !rm.isLowBattery60OverrideActive) {
+                    rm.applyPreemptiveDeviceConfig()
+                }
                 if (!monitorRunning.value) {
                     container.preferencesRepository.setMonitorEnabled(true)
                     AppMonitorService.start(app)
                 }
+            } else {
+                container.refreshRateManager.releaseBypassAndRestoreProfile()
             }
             showBanner(
                 app.getString(
@@ -507,11 +512,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setOverlayDragMode(enabled: Boolean) {
         _overlayDragMode.value = enabled
-        container.hzOverlayManager.setDragMode(enabled) { x, y ->
-            viewModelScope.launch {
-                container.preferencesRepository.setOverlayPosition(x, y)
-            }
-        }
+        container.hzOverlayManager.setDragMode(enabled)
         if (enabled && globalSettings.value.hzOverlayEnabled) {
             container.hzOverlayManager.show()
         }
@@ -542,7 +543,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val settings = globalSettings.value
                 container.hzOverlayManager.setSavedPosition(settings.overlayX, settings.overlayY)
                 container.hzOverlayManager.setDisplayMode(settings.overlayDisplayMode)
-                if (settings.batterySaverBypassEnabled) {
+                if (settings.batterySaverBypassEnabled &&
+                    container.refreshRateManager.isPowerSaveModeActive() &&
+                    !container.refreshRateManager.isLowBattery60OverrideActive
+                ) {
                     container.refreshRateManager.applyPreemptiveDeviceConfig()
                 }
                 count

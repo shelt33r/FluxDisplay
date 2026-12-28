@@ -40,6 +40,7 @@ class HzOverlayManager(
 
     private var badgeView: TextView? = null
     private var windowParams: WindowManager.LayoutParams? = null
+    @Volatile
     private var isShowing = false
     private var listenerRegistered = false
     private var fpsJob: Job? = null
@@ -93,6 +94,10 @@ class HzOverlayManager(
         }
     }
 
+    fun setOnPositionSaved(callback: (Int, Int) -> Unit) {
+        onPositionSaved = callback
+    }
+
     fun setDragMode(enabled: Boolean, onSaved: ((Int, Int) -> Unit)? = null) {
         dragMode = enabled
         if (onSaved != null) {
@@ -111,10 +116,12 @@ class HzOverlayManager(
 
     fun setDisplayMode(mode: OverlayDisplayMode) {
         displayMode = OverlayDisplayMode.FPS_ONLY
-        if (isShowing) {
-            startFpsLoopIfPermitted()
+        mainHandler.post {
+            if (isShowing) {
+                startFpsLoopIfPermitted()
+            }
+            renderBadgeText()
         }
-        mainHandler.post { renderBadgeText() }
     }
 
     fun show() {
@@ -150,8 +157,8 @@ class HzOverlayManager(
     }
 
     fun hide() {
-        stopFpsLoop()
         mainHandler.post {
+            stopFpsLoop()
             unregisterDisplayListener()
             val view = badgeView
             badgeView = null
@@ -166,8 +173,8 @@ class HzOverlayManager(
     }
 
     fun pauseForScreenOff() {
-        stopFpsLoop()
         mainHandler.post {
+            stopFpsLoop()
             unregisterDisplayListener()
         }
     }
