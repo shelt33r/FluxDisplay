@@ -34,21 +34,24 @@ An ultra-efficient Android utility built with **Kotlin** and **Jetpack Compose (
 - Interactive matrix preview widget scaled to the true physical aspect ratio with dynamic pixel grid density.
 - Atomic application in a single command (`wm size WxH && wm density DPI`) to avoid font artifacts and flicker.
 
-### 3. Per-App Refresh Rate Profiles (No `AccessibilityService`)
-- Configure any installed app (user or system, with search, icons, and filters) with one of three modes:
+### 3. Per-App Refresh Rate & Resolution Profiles (No `AccessibilityService`)
+- Configure any installed app (user or system, with search, icons, and filters) with one of three refresh modes plus optional per-app resolution scaling (**`Default`**, **`85%`**, **`75%`**, **`66.6%`**, **`50%`**) applied with a **200 ms debounce** to avoid flicker on transient windows:
   - **Default** — restores the user's global refresh rate profile.
-  - **Adaptive (`min–X Hz`)** — lets the display drop to its minimum supported rate while idle and scale up to `X Hz`.
-  - **Fixed (`X Hz`)** — locks both `min_refresh_rate` and `peak_refresh_rate` (plus OEM keys and `SurfaceFlinger 1035`) to `X Hz`.
+  - **Adaptive (`min–X Hz`)** — lets the display drop to its minimum supported rate while idle and scale up to `X Hz` (clears OEM fixed-rate locks including `user_refresh_rate` and `oplus_customize_screen_refresh_rate`).
+  - **Fixed (`X Hz`)** — locks both `min_refresh_rate` and `peak_refresh_rate` (plus OEM keys) to `X Hz`.
 - Event-driven foreground tracking via `TaskStackListener` (`IActivityTaskManager` over Root `RootService` or `ShizukuBinderWrapper`) — **no heavy `AccessibilityService`**.
-- Automatic fallback to `UsageStatsManager` (`queryEvents` every 400 ms while screen is on) with a watchdog if an OEM firmware suppresses `TaskStackListener` callbacks.
-- Completely pauses all listeners and observers on `Intent.ACTION_SCREEN_OFF` and resumes on `Intent.ACTION_SCREEN_ON`.
+- Automatic fallback to `UsageStatsManager` (`queryEvents` every 100 ms while screen is on) with a watchdog if an OEM firmware suppresses `TaskStackListener` callbacks.
+- Checks required permissions locally and only runs `pm grant` / `appops set` via shell when something is actually missing (no redundant shell calls on `ACTION_SCREEN_ON`).
+- Completely pauses all listeners and observers on `Intent.ACTION_SCREEN_OFF` and resumes on `Intent.ACTION_SCREEN_ON`. Boot auto-start (`ACTION_BOOT_COMPLETED`) respects the `monitorEnabled` setting.
+- Battery rules (**Max Hz while charging**, **60 Hz at ≤ 20% battery**) evaluated immediately on service start and setting changes via sticky `ACTION_BATTERY_CHANGED`, a **Quick Settings Tile** to cycle refresh rates, and **JSON settings backup/restore** (including battery rules).
 - Live diagnostics strip at the top of the **Apps** tab showing active backend (`TaskStack` / `UsageStats`), current rate profile, and last detected package.
 
 ### 4. Universal 60 Hz Battery Saver Bypass
 - Monitors `low_power`, `peak_refresh_rate`, `min_refresh_rate`, `user_refresh_rate` (Xiaomi MIUI / HyperOS), `refresh_rate_mode` (Samsung OneUI), and `oplus_customize_screen_refresh_rate` (OnePlus / Realme / Oppo ColorOS / OxygenOS).
 - **Zero-flicker 0 ms override:** uses native `ContentResolver` (`Settings.System.putFloat` / `Settings.Secure.putInt`) immediately on change, backed by a 150 ms control verification check.
-- **Preemptive `device_config` lock:** when the bypass toggle is enabled, FluxDisplay immediately applies `device_config set_sync_disabled_for_tests persistent` and `device_config put display_manager peak_refresh_rate_default <targetHz>` before Battery Saver is even turned on.
-- Full multi-ROM fallback command packet including `SurfaceFlinger 1035` compositor mode locking.
+- **Preemptive `device_config` lock:** when Battery Saver is active with bypass enabled, FluxDisplay applies `device_config set_sync_disabled_for_tests persistent` and `device_config put display_manager peak_refresh_rate_default <targetHz>`.
+- Full multi-ROM fallback command packet including `SurfaceFlinger 1035` compositor mode locking, resolving the real `hwcId` from `dumpsys SurfaceFlinger --displays` (with fallback to `Display.getSupportedModes()` and `alternativeRefreshRates`).
+- **Note:** while Battery Saver is active, bypass forces a **fixed refresh rate** — adaptive/VRR mode is unavailable due to Android's Battery Saver 60 Hz limit.
 
 ### 5. Triple Privilege / Operating Modes
 - **Priority 1 — Root (`libsu 6.0`):** full shell access and native `RootService` binder IPC for `TaskStackListener`.
@@ -112,7 +115,13 @@ adb shell wm size reset && adb shell wm density reset
 ```
 
 ### Navigation gestures (swipe home) stopped working after changing resolution
-FluxDisplay automatically reloads the active `navbar.gestural` overlay when applying, keeping, or resetting resolution. If your ROM still fails to recalculate gesture bounds, open the **System** tab and tap **Restart SystemUI** (`pkill -f com.android.systemui`).
+FluxDisplay automatically reloads the active `navbar.gestural` overlay when applying, keeping, or resetting resolution. If your ROM still fails to recalculate gesture bounds, open the **System** tab and tap **Restart SystemUI** (`am crash com.android.systemui || pkill -x com.android.systemui`).
+
+### Video flickers (alternates sharp/blurry) at non-native resolution
+At a custom `wm size` below 100%, Android/SurfaceFlinger switches `SurfaceView` video layers between hardware overlays (**HWC**) and **GPU** composition — and Adaptive refresh rate amplifies those transitions. This is a system compositor limitation that cannot be fixed without trade-offs: keep **100% resolution**, use **Fixed Hz**, or enable **Disable HW overlays** in Developer Options (higher battery usage).
+
+### Why is Adaptive refresh rate unavailable with Battery Saver Bypass enabled?
+Android's `DisplayModeDirector` enforces a 60 Hz `PRIORITY_LOW_POWER_MODE` cap that overrides `peak_refresh_rate`. To keep high refresh rates active during Battery Saver, bypass must lock a fixed mode (`min == peak` and `SurfaceFlinger 1035`).
 
 ### Per-app refresh rate (e.g., 60 Hz for Telegram) is not applied
 - Open the **Apps** tab and check the diagnostics strip at the top: it should read **`Service: Active (TaskStack)`** or **`Service: Active (UsageStats)`**.
