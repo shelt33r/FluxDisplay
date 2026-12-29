@@ -115,10 +115,15 @@ class HzOverlayManager(
     }
 
     fun setDisplayMode(mode: OverlayDisplayMode) {
-        displayMode = OverlayDisplayMode.FPS_ONLY
+        if (displayMode == mode) return
+        displayMode = mode
         mainHandler.post {
             if (isShowing) {
-                startFpsLoopIfPermitted()
+                if (mode.requiresFps) {
+                    startFpsLoopIfPermitted()
+                } else {
+                    stopFpsLoop()
+                }
             }
             renderBadgeText()
         }
@@ -282,7 +287,13 @@ class HzOverlayManager(
 
     private fun renderBadgeText() {
         val view = badgeView ?: return
-        view.text = currentFps?.let { "$it FPS" } ?: "— FPS"
+        val hzText = if (currentHz > 0) "$currentHz Hz" else "— Hz"
+        val fpsText = currentFps?.let { "$it FPS" } ?: "— FPS"
+        view.text = when (displayMode) {
+            OverlayDisplayMode.HZ_ONLY -> hzText
+            OverlayDisplayMode.FPS_ONLY -> fpsText
+            OverlayDisplayMode.HZ_AND_FPS -> "$hzText · $fpsText"
+        }
     }
 
     private fun createBadgeView(): TextView {

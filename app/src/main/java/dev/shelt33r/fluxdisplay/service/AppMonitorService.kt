@@ -28,8 +28,10 @@ import dev.shelt33r.fluxdisplay.data.RefreshMode
 import dev.shelt33r.fluxdisplay.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,6 +53,7 @@ class AppMonitorService : Service() {
     private var latestAppProfiles: Map<String, AppRefreshProfile> = emptyMap()
     @Volatile
     private var lastBatteryOverride: String? = null
+    private var resolutionSwitchJob: Job? = null
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -134,9 +137,12 @@ class AppMonitorService : Service() {
                     val profile = latestAppProfiles[pkg]
                         ?: container.preferencesRepository.appProfilesFlow.first()[pkg]
                     container.refreshRateManager.onForegroundAppChanged(pkg)
-                    container.resolutionManager.onForegroundAppChanged(
-                        profile?.resolutionScale ?: AppResolutionScale.DEFAULT
-                    )
+                    val targetScale = profile?.resolutionScale ?: AppResolutionScale.DEFAULT
+                    resolutionSwitchJob?.cancel()
+                    resolutionSwitchJob = serviceScope.launch {
+                        delay(RESOLUTION_DEBOUNCE_MS)
+                        container.resolutionManager.onForegroundAppChanged(targetScale)
+                    }
                     refreshOverlayVisibility(container)
                 }
             }
@@ -222,6 +228,8 @@ class AppMonitorService : Service() {
     }
 
     override fun onDestroy() {
+        resolutionSwitchJob?.cancel()
+        resolutionSwitchJob = null
         unregisterScreenReceiver()
         batterySaverBypass.pause()
         taskStackMonitor.stop()
@@ -312,6 +320,7 @@ class AppMonitorService : Service() {
         private const val LEGACY_ACTIVE_CHANNEL_ID = "flux_monitor_active_v3"
         private const val CHANNEL_ID = "flux_monitor_hidden_v4"
         private const val NOTIFICATION_ID = 4021
+        private const val RESOLUTION_DEBOUNCE_MS = 200L
 
         private val _isRunning = MutableStateFlow(false)
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()

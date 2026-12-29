@@ -73,7 +73,7 @@
     <string name="btn_reset">Reset</string>
     <string name="btn_apply_10s">Apply (10s)</string>
     <string name="tip_restart_systemui">If navigation gestures (swipe home) stop working after changing resolution — tap “Restart SystemUI” on the System tab.</string>
-    <string name="tip_hw_overlays_video">Note: at non-native resolution, video may flicker (sharp/blurry) because Android switches between HW overlays (HWC) and GPU composition. This cannot be fixed without trade-offs — use 100% resolution or “Disable HW overlays” in Developer Options (higher battery usage).</string>
+    <string name="tip_hw_overlays_video">Note: at non-native resolution, video may flicker (sharp/blurry) because Android switches between HW overlays (HWC) and GPU composition — Adaptive refresh rate amplifies this. This cannot be fixed without trade-offs: use 100% resolution, Fixed Hz, or “Disable HW overlays” in Developer Options (higher battery usage).</string>
 
     <!-- Safety confirmation dialog -->
     <string name="safety_title">CONFIRM CHANGES</string>

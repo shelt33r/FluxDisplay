@@ -1,5 +1,7 @@
 package dev.shelt33r.fluxdisplay.core.monitor
 
+import android.Manifest
+import android.app.AppOpsManager
 import android.app.IActivityTaskManager
 import android.app.TaskStackListener
 import android.app.usage.UsageEvents
@@ -8,11 +10,16 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.annotation.StringRes
+import androidx.core.content.ContextCompat
 import com.topjohnwu.superuser.ipc.RootService
 import dev.shelt33r.fluxdisplay.IRootTaskMonitor
 import dev.shelt33r.fluxdisplay.ITaskChangeCallback
@@ -101,12 +108,25 @@ class TaskStackMonitor(
         val privilege = shellExecutor.refreshPrivileges()
 
         if (privilege.mode != PrivilegeMode.NONE) {
-            // Guaranteed grants on every start (UsageStats fallback + fast ContentResolver writes)
-            shellExecutor.exec(
-                "pm grant ${context.packageName} android.permission.PACKAGE_USAGE_STATS; " +
-                    "appops set ${context.packageName} WRITE_SETTINGS allow; " +
-                    "pm grant ${context.packageName} android.permission.WRITE_SECURE_SETTINGS"
-            )
+            // Grant only missing permissions so ACTION_SCREEN_ON avoids unnecessary shell calls
+            val missingCommands = buildList {
+                if (!hasUsageStatsPermission()) {
+                    add("pm grant ${context.packageName} android.permission.PACKAGE_USAGE_STATS")
+                }
+                if (!Settings.System.canWrite(context)) {
+                    add("appops set ${context.packageName} WRITE_SETTINGS allow")
+                }
+                if (ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.WRITE_SECURE_SETTINGS
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    add("pm grant ${context.packageName} android.permission.WRITE_SECURE_SETTINGS")
+                }
+            }
+            if (missingCommands.isNotEmpty()) {
+                shellExecutor.exec(missingCommands.joinToString("; "))
+            }
         }
 
         when (privilege.mode) {
@@ -118,7 +138,7 @@ class TaskStackMonitor(
                 } catch (_: Throwable) {
                     false
                 }
-                if (ok && lastReportedPackage != null) {
+                if (ok) {
                     _backend.value = MonitorBackend.TASK_STACK_ROOT
                     startTaskStackWatchdog()
                     return
@@ -134,7 +154,7 @@ class TaskStackMonitor(
                 } catch (_: Throwable) {
                     false
                 }
-                if (ok && lastReportedPackage != null) {
+                if (ok) {
                     _backend.value = MonitorBackend.TASK_STACK_SHIZUKU
                     startTaskStackWatchdog()
                     return
@@ -362,6 +382,25 @@ class TaskStackMonitor(
             }
             if (newestPkg != null) newestPkg to newestTs else null
         }.getOrNull()
+    }
+
+    private fun hasUsageStatsPermission(): Boolean {
+        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                context.packageName
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                context.packageName
+            )
+        }
+        return mode == AppOpsManager.MODE_ALLOWED
     }
 
     private fun reportPackage(packageName: String) {

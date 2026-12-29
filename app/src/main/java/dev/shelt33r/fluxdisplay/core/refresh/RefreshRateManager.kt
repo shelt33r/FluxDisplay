@@ -2,6 +2,7 @@ package dev.shelt33r.fluxdisplay.core.refresh
 
 import android.content.Context
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
@@ -189,10 +190,12 @@ class RefreshRateManager(
         }
         cachedTargetHz = profile.targetHz
         cachedMode = profile.mode
+        val resolvedSfMode = resolveSurfaceFlingerModeIndexFromShell(profile.targetHz)
+            ?: profile.surfaceFlingerModeIndex
         val command = UniversalRefreshCommandBuilder.buildBypassCommand(
             targetHz = profile.targetHz,
             mode = profile.mode,
-            surfaceFlingerModeIndex = profile.surfaceFlingerModeIndex
+            surfaceFlingerModeIndex = resolvedSfMode
         )
         markSelfWrite()
         val result = shellExecutor.exec(command)
@@ -231,9 +234,11 @@ class RefreshRateManager(
         runCatching {
             Settings.Secure.putInt(resolver, "refresh_rate_mode", oneUiMode)
         }
-            if (mode == RefreshMode.FIXED) {
-                runCatching { Settings.Secure.putInt(resolver, "oplus_customize_screen_refresh_rate", 2) }
-            }
+        if (mode == RefreshMode.FIXED) {
+            runCatching { Settings.Secure.putInt(resolver, "oplus_customize_screen_refresh_rate", 2) }
+        } else {
+            runCatching { Settings.Secure.putString(resolver, "oplus_customize_screen_refresh_rate", null) }
+        }
         markSelfWrite()
 
         if (systemOk) {
@@ -255,6 +260,7 @@ class RefreshRateManager(
                 runCatching { Settings.Secure.putInt(resolver, "oplus_customize_screen_refresh_rate", 2) }
             } else {
                 runCatching { Settings.System.putString(resolver, "user_refresh_rate", null) }
+                runCatching { Settings.Secure.putString(resolver, "oplus_customize_screen_refresh_rate", null) }
             }
             minOk && peakOk
         }.getOrDefault(false)
@@ -302,12 +308,61 @@ class RefreshRateManager(
                     m.physicalHeight == activeMode.physicalHeight
             }
             val candidates = if (matchingResIndices.isNotEmpty()) matchingResIndices else modes.indices.toList()
-            candidates.minByOrNull { idx ->
+            // Prefer exact match on primary refreshRate, then fall back to closest primary or alternative rate
+            val bestPrimary = candidates.minByOrNull { idx ->
                 abs(modes[idx].refreshRate - targetHz.toFloat())
             }
+            val bestPrimaryDelta = bestPrimary?.let { abs(modes[it].refreshRate - targetHz.toFloat()) } ?: Float.MAX_VALUE
+            if (bestPrimary != null && bestPrimaryDelta <= 1.5f) {
+                return bestPrimary
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val altMatch = candidates.minByOrNull { idx ->
+                    val altDelta = modes[idx].alternativeRefreshRates
+                        .minOfOrNull { alt -> abs(alt - targetHz.toFloat()) }
+                        ?: Float.MAX_VALUE
+                    minOf(abs(modes[idx].refreshRate - targetHz.toFloat()), altDelta)
+                }
+                if (altMatch != null) return altMatch
+            }
+            bestPrimary
         } catch (_: Throwable) {
             null
         }
+    }
+
+    private suspend fun resolveSurfaceFlingerModeIndexFromShell(targetHz: Int): Int? {
+        val activeMode = runCatching {
+            val dm = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+            dm.getDisplay(Display.DEFAULT_DISPLAY)?.mode
+        }.getOrNull() ?: return null
+
+        val dump = shellExecutor.exec("dumpsys SurfaceFlinger --displays")
+        if (!dump.isSuccess || dump.stdout.isBlank()) return null
+
+        val targetW = activeMode.physicalWidth
+        val targetH = activeMode.physicalHeight
+        // Match standard AOSP SurfaceFlinger mode lines: e.g. "{id=1, hwcId=1, resolution=1080x2400, vsyncRate=120.00 Hz, ...}"
+        val modeRegex = Regex(
+            """hwcId=(\d+).*?resolution=(\d+)x(\d+).*?(?:refreshRate|vsyncRate)=([0-9.]+)\s*Hz""",
+            RegexOption.IGNORE_CASE
+        )
+        var bestIdx: Int? = null
+        var bestDelta = Float.MAX_VALUE
+        for (match in modeRegex.findAll(dump.stdout)) {
+            val hwcId = match.groupValues[1].toIntOrNull() ?: continue
+            val w = match.groupValues[2].toIntOrNull() ?: continue
+            val h = match.groupValues[3].toIntOrNull() ?: continue
+            val hz = match.groupValues[4].toFloatOrNull() ?: continue
+            if (w == targetW && h == targetH) {
+                val delta = abs(hz - targetHz.toFloat())
+                if (delta < bestDelta) {
+                    bestDelta = delta
+                    bestIdx = hwcId
+                }
+            }
+        }
+        return bestIdx
     }
 
     private suspend fun resolveProfile(profile: AppRefreshProfile): ResolvedRefreshProfile {

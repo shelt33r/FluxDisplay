@@ -24,7 +24,9 @@ class FluxPreferencesRepository(private val context: Context) {
     private val dataStore = context.fluxDataStore
 
     val globalSettingsFlow: Flow<GlobalSettingsState> = dataStore.data.map { prefs ->
-        val overlayMode = OverlayDisplayMode.FPS_ONLY
+        val overlayMode = prefs[KEY_OVERLAY_DISPLAY_MODE]
+            ?.let { raw -> runCatching { OverlayDisplayMode.valueOf(raw) }.getOrNull() }
+            ?: OverlayDisplayMode.FPS_ONLY
         GlobalSettingsState(
             globalProfile = AppRefreshProfile.deserialize(prefs[KEY_GLOBAL_PROFILE], 120),
             monitorEnabled = prefs[KEY_MONITOR_ENABLED] ?: false,
@@ -146,6 +148,8 @@ class FluxPreferencesRepository(private val context: Context) {
             prefs[KEY_OVERLAY_ONLY_CONFIGURED] = payload.global.overlayOnlyInConfiguredApps
             prefs[KEY_OVERLAY_X] = payload.global.overlayX
             prefs[KEY_OVERLAY_Y] = payload.global.overlayY
+            prefs[KEY_CHARGE_MAX_HZ] = payload.global.chargeMaxHzEnabled
+            prefs[KEY_LOW_BATTERY_60_HZ] = payload.global.lowBattery60HzEnabled
 
             payload.apps.forEach { (pkg, profile) ->
                 if (profile.isConfigured) {
