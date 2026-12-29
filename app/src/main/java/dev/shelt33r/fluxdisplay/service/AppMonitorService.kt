@@ -162,8 +162,20 @@ class AppMonitorService : Service() {
         }
 
         serviceScope.launch {
+            var batteryInitialized = false
             container.preferencesRepository.globalSettingsFlow.collect { settings ->
+                val batteryRulesChanged = settings.chargeMaxHzEnabled != latestSettings.chargeMaxHzEnabled ||
+                    settings.lowBattery60HzEnabled != latestSettings.lowBattery60HzEnabled
                 latestSettings = settings
+                if (!batteryInitialized || batteryRulesChanged) {
+                    batteryInitialized = true
+                    val stickyBattery = runCatching {
+                        registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                    }.getOrNull()
+                    if (stickyBattery != null) {
+                        handleBatteryChanged(stickyBattery)
+                    }
+                }
                 refreshOverlayVisibility(container)
             }
         }

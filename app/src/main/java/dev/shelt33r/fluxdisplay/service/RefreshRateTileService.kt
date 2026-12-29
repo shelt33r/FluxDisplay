@@ -86,7 +86,7 @@ class RefreshRateTileService : TileService() {
             val subtitleText = when (profile.mode) {
                 RefreshMode.FIXED -> appCtx.getString(R.string.refresh_badge_fixed, profile.targetHz)
                 RefreshMode.ADAPTIVE, RefreshMode.DEFAULT ->
-                    appCtx.getString(R.string.refresh_badge_range, minOf(minHz, maxHz), profile.targetHz)
+                    appCtx.getString(R.string.refresh_badge_range, minOf(minHz, profile.targetHz), profile.targetHz)
             }
             tile.state = if (profile.mode == RefreshMode.FIXED && profile.targetHz <= 60) {
                 Tile.STATE_INACTIVE
