@@ -36,6 +36,26 @@ jobs:
           echo "SHORT_SHA=$SHORT_SHA" >> "$GITHUB_ENV"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
+      - name: Generate temporary debug.keystore for APK signing (if secrets absent)
+        run: |
+          KEYSTORE_PATH="$HOME/.config/.android/debug.keystore"
+          mkdir -p "$(dirname "$KEYSTORE_PATH")"
+          if [ ! -f "$KEYSTORE_PATH" ]; then
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_PATH" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          echo "FLUXDISPLAY_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "FLUXDISPLAY_KEYSTORE_PASSWORD=android" >> "$GITHUB_ENV"
+          echo "FLUXDISPLAY_KEY_ALIAS=androiddebugkey" >> "$GITHUB_ENV"
+          echo "FLUXDISPLAY_KEY_PASSWORD=android" >> "$GITHUB_ENV"
+
       - name: Run unit tests and build release APK
         run: ./gradlew testDebugUnitTest assembleRelease --no-daemon
 
