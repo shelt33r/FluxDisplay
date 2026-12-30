@@ -1,4 +1,4 @@
-**[English](README.md) | [Русский](README_RU.md)**
+<p align="center"><b><a href="README.md">English</a> | <a href="README_RU.md">Русский</a></b></p>
 
 # FluxDisplay
 ![FluxDisplay](.github/assets/header.png)
@@ -7,6 +7,7 @@
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.1.0-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
 ![Shizuku / Root](https://img.shields.io/badge/Privileges-Shizuku%20%7C%20Root%20%7C%20ADB-FF1E56)
+[![Release](https://img.shields.io/github/v/release/shelt33r/FluxDisplay?color=FF1E56&label=Release)](https://github.com/shelt33r/FluxDisplay/releases/latest)
 
 An ultra-efficient Android utility built with **Kotlin** and **Jetpack Compose (Material 3)** for precise control over screen resolution, DPI, and per-app adaptive/fixed refresh rates — styled in **True OLED Black & Crimson Telemetry**.
 
@@ -35,7 +36,7 @@ An ultra-efficient Android utility built with **Kotlin** and **Jetpack Compose (
 - Atomic application in a single command (`wm size WxH && wm density DPI`) to avoid font artifacts and flicker.
 
 ### 3. Per-App Refresh Rate & Resolution Profiles (No `AccessibilityService`)
-- Configure any installed app (user or system, with search, icons, and filters) with one of three refresh modes plus optional per-app resolution scaling (**`Default`**, **`85%`**, **`75%`**, **`66.6%`**, **`50%`**) applied with a **200 ms debounce** to avoid flicker on transient windows:
+- Configure any installed app (user, system, or **Games** filter, with search and icons) with one of three refresh modes plus optional per-app resolution scaling (**`Default`**, **`85%`**, **`75%`**, **`66.6%`**, **`50%`**) applied with a **200 ms debounce** to avoid flicker on transient windows:
   - **Default** — restores the user's global refresh rate profile.
   - **Adaptive (`min–X Hz`)** — lets the display drop to its minimum supported rate while idle and scale up to `X Hz` (clears OEM fixed-rate locks including `user_refresh_rate` and `oplus_customize_screen_refresh_rate`).
   - **Fixed (`X Hz`)** — locks both `min_refresh_rate` and `peak_refresh_rate` (plus OEM keys) to `X Hz`.
@@ -43,8 +44,8 @@ An ultra-efficient Android utility built with **Kotlin** and **Jetpack Compose (
 - Automatic fallback to `UsageStatsManager` (`queryEvents` every 100 ms while screen is on) with a watchdog if an OEM firmware suppresses `TaskStackListener` callbacks.
 - Checks required permissions locally and only runs `pm grant` / `appops set` via shell when something is actually missing (no redundant shell calls on `ACTION_SCREEN_ON`).
 - Completely pauses all listeners and observers on `Intent.ACTION_SCREEN_OFF` and resumes on `Intent.ACTION_SCREEN_ON`. Boot auto-start (`ACTION_BOOT_COMPLETED`) respects the `monitorEnabled` setting.
-- Battery rules (**Max Hz while charging**, **60 Hz at ≤ 20% battery**) evaluated immediately on service start and setting changes via sticky `ACTION_BATTERY_CHANGED`, a **Quick Settings Tile** to cycle refresh rates, and **JSON settings backup/restore** (including battery rules).
-- Live diagnostics strip at the top of the **Apps** tab showing active backend (`TaskStack` / `UsageStats`), current rate profile, and last detected package.
+- Battery & thermal rules (**Max Hz while charging**, **60 Hz at ≤ 20% battery**, **60 Hz when battery ≥ 42°C**) evaluated immediately on service start and setting changes via sticky `ACTION_BATTERY_CHANGED`, **Quick Settings tiles** to cycle refresh rates and customizable resolution/DPI profiles (percentages or saved `W×H + DPI`), and **JSON settings backup/restore** (including battery rules).
+- Live diagnostics strip at the top of the **Apps** tab showing active backend (`TaskStack` / `UsageStats`), current rate profile, and last detected package, plus a **Display Diagnostics** card in the **System** tab (active Hz, `min / peak`, `user_refresh_rate`, OneUI/OPlus modes, `low_power`, and `SurfaceFlinger 1035` lock).
 
 ### 4. Universal 60 Hz Battery Saver Bypass
 - Monitors `low_power`, `peak_refresh_rate`, `min_refresh_rate`, `user_refresh_rate` (Xiaomi MIUI / HyperOS), `refresh_rate_mode` (Samsung OneUI), and `oplus_customize_screen_refresh_rate` (OnePlus / Realme / Oppo ColorOS / OxygenOS).
@@ -61,7 +62,7 @@ An ultra-efficient Android utility built with **Kotlin** and **Jetpack Compose (
 ### 6. Multi-Layer Safety System
 - **10-second confirmation dialog** with a tabular monospace countdown (`Keep` / `Cancel`).
 - **Hardware Dead Man's Switch:** launches an independent detached shell process (`nohup sh -c "sleep 12 && wm size reset && wm density reset" >/dev/null 2>&1 &`) alongside every resolution change. Confirming kills the watchdog PID (`kill -9 <PID>`); timeout, cancel, or UI freeze automatically rolls back to factory defaults.
-- **Emergency Reset** button inside the app, **Quick Settings Tile** (*"FluxDisplay Screen Reset"*), and dynamic long-press **App Shortcut**.
+- **Emergency Reset** button inside the app, **Quick Settings Tiles** (*"FluxDisplay Screen Reset"*, refresh rate cycle, and *"Flux Resolution"*), and dynamic long-press **App Shortcut**.
 - **Automatic gesture overlay reload:** restarts the active `navbar.gestural` overlay after applying, keeping, or resetting resolution so SystemUI recalculates gesture navigation bounds without closing apps.
 
 ### 7. True OLED UI & Bilingual Localization
@@ -118,7 +119,7 @@ adb shell wm size reset && adb shell wm density reset
 FluxDisplay automatically reloads the active `navbar.gestural` overlay when applying, keeping, or resetting resolution. If your ROM still fails to recalculate gesture bounds, open the **System** tab and tap **Restart SystemUI** (`am crash com.android.systemui || pkill -x com.android.systemui`).
 
 ### Video flickers (alternates sharp/blurry) at non-native resolution
-At a custom `wm size` below 100%, Android/SurfaceFlinger switches `SurfaceView` video layers between hardware overlays (**HWC**) and **GPU** composition — and Adaptive refresh rate amplifies those transitions. This is a system compositor limitation that cannot be fixed without trade-offs: keep **100% resolution**, use **Fixed Hz**, or enable **Disable HW overlays** in Developer Options (higher battery usage).
+At a custom `wm size` below 100%, Android/SurfaceFlinger switches `SurfaceView` video layers between hardware overlays (**HWC**) and **GPU** composition — and Adaptive refresh rate amplifies those transitions. Outside games, battery savings are minimal, so keeping **100% resolution** is recommended; otherwise use **Fixed Hz** or enable **Disable HW overlays** in Developer Options (higher battery usage).
 
 ### Why is Adaptive refresh rate unavailable with Battery Saver Bypass enabled?
 Android's `DisplayModeDirector` enforces a 60 Hz `PRIORITY_LOW_POWER_MODE` cap that overrides `peak_refresh_rate`. To keep high refresh rates active during Battery Saver, bypass must lock a fixed mode (`min == peak` and `SurfaceFlinger 1035`).
