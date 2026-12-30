@@ -69,8 +69,85 @@ data class InstalledAppInfo(
     val label: String,
     val isSystem: Boolean,
     val icon: Drawable? = null,
-    val isLauncher: Boolean = false
+    val isLauncher: Boolean = false,
+    val isGame: Boolean = false
 )
+
+data class ResolutionTileProfile(
+    val id: String,
+    val label: String,
+    val isNative: Boolean = false,
+    val scalePercent: Int? = null,
+    val customWidth: Int? = null,
+    val customHeight: Int? = null,
+    val customDpi: Int? = null
+) {
+    fun serialize(): String {
+        val safeLabel = label.replace("|", " ").replace(";", " ").trim()
+        return listOf(
+            id.replace("|", "").replace(";", ""),
+            safeLabel,
+            if (isNative) "1" else "0",
+            scalePercent?.toString().orEmpty(),
+            customWidth?.toString().orEmpty(),
+            customHeight?.toString().orEmpty(),
+            customDpi?.toString().orEmpty()
+        ).joinToString("|")
+    }
+
+    companion object {
+        const val NATIVE_ID = "native_100"
+
+        fun nativeProfile(): ResolutionTileProfile = ResolutionTileProfile(
+            id = NATIVE_ID,
+            label = "100%",
+            isNative = true,
+            scalePercent = 100
+        )
+
+        fun scaleProfile(percent: Int): ResolutionTileProfile = ResolutionTileProfile(
+            id = "scale_$percent",
+            label = "$percent%",
+            isNative = false,
+            scalePercent = percent
+        )
+
+        fun customProfile(width: Int, height: Int, dpi: Int): ResolutionTileProfile = ResolutionTileProfile(
+            id = "custom_${width}x${height}_$dpi",
+            label = "${width}×${height}",
+            isNative = false,
+            customWidth = width,
+            customHeight = height,
+            customDpi = dpi
+        )
+
+        fun defaultList(): List<ResolutionTileProfile> = listOf(
+            nativeProfile(),
+            scaleProfile(75)
+        )
+
+        fun serializeList(list: List<ResolutionTileProfile>): String =
+            list.joinToString(";") { it.serialize() }
+
+        fun deserializeList(raw: String?): List<ResolutionTileProfile> {
+            if (raw.isNullOrBlank()) return defaultList()
+            val parsed = raw.split(";").mapNotNull { entry ->
+                val parts = entry.split("|")
+                if (parts.size < 7) return@mapNotNull null
+                val id = parts[0].ifBlank { return@mapNotNull null }
+                val label = parts[1].ifBlank { id }
+                val isNative = parts[2] == "1"
+                val scale = parts[3].toIntOrNull()
+                val w = parts[4].toIntOrNull()
+                val h = parts[5].toIntOrNull()
+                val dpi = parts[6].toIntOrNull()
+                ResolutionTileProfile(id, label, isNative, scale, w, h, dpi)
+            }
+            if (parsed.isEmpty()) return defaultList()
+            return if (parsed.any { it.isNative }) parsed else listOf(nativeProfile()) + parsed
+        }
+    }
+}
 
 data class GlobalSettingsState(
     val globalProfile: AppRefreshProfile = AppRefreshProfile(RefreshMode.ADAPTIVE, 120),
@@ -82,5 +159,7 @@ data class GlobalSettingsState(
     val overlayX: Int = -1,
     val overlayY: Int = -1,
     val chargeMaxHzEnabled: Boolean = false,
-    val lowBattery60HzEnabled: Boolean = false
+    val lowBattery60HzEnabled: Boolean = false,
+    val thermalLimit60HzEnabled: Boolean = false,
+    val resolutionTileProfiles: List<ResolutionTileProfile> = ResolutionTileProfile.defaultList()
 )

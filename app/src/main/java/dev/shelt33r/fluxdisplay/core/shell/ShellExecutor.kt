@@ -34,6 +34,8 @@ class ShellExecutor(private val context: Context) {
     @Volatile
     private var settingsPermissionsGranted = false
     @Volatile
+    private var grantingSelfPermissions = false
+    @Volatile
     private var shizukuService: IShizukuShellService? = null
     @Volatile
     private var pendingConnection: CompletableDeferred<IShizukuShellService?>? = null
@@ -164,14 +166,19 @@ class ShellExecutor(private val context: Context) {
     }
 
     suspend fun ensureSelfSettingsPermissions() {
-        if (settingsPermissionsGranted) return
-        val pkg = context.packageName
-        val cmd = "pm grant $pkg android.permission.WRITE_SECURE_SETTINGS; " +
-            "appops set $pkg WRITE_SETTINGS allow; " +
-            "appops set $pkg SYSTEM_ALERT_WINDOW allow"
-        val res = exec(cmd)
-        if (res.isSuccess) {
-            settingsPermissionsGranted = true
+        if (settingsPermissionsGranted || grantingSelfPermissions) return
+        grantingSelfPermissions = true
+        try {
+            val pkg = context.packageName
+            val cmd = "pm grant $pkg android.permission.WRITE_SECURE_SETTINGS; " +
+                "appops set $pkg WRITE_SETTINGS allow; " +
+                "appops set $pkg SYSTEM_ALERT_WINDOW allow"
+            val res = exec(cmd)
+            if (res.isSuccess) {
+                settingsPermissionsGranted = true
+            }
+        } finally {
+            grantingSelfPermissions = false
         }
     }
 
@@ -231,6 +238,11 @@ class ShellExecutor(private val context: Context) {
 
     suspend fun exec(command: String): ShellResult = withContext(Dispatchers.IO) {
         val mode = ensurePrivilegeMode()
+        if (!settingsPermissionsGranted && !grantingSelfPermissions &&
+            (mode == PrivilegeMode.ROOT || mode == PrivilegeMode.SHIZUKU || mode == PrivilegeMode.ADB_LOCAL)
+        ) {
+            ensureSelfSettingsPermissions()
+        }
         when (mode) {
             PrivilegeMode.ROOT -> execRoot(command)
             PrivilegeMode.SHIZUKU -> execShizuku(command)
@@ -242,6 +254,11 @@ class ShellExecutor(private val context: Context) {
 
     suspend fun startDetachedAndGetPid(innerCommand: String): Int? = withContext(Dispatchers.IO) {
         val mode = ensurePrivilegeMode()
+        if (!settingsPermissionsGranted && !grantingSelfPermissions &&
+            (mode == PrivilegeMode.ROOT || mode == PrivilegeMode.SHIZUKU || mode == PrivilegeMode.ADB_LOCAL)
+        ) {
+            ensureSelfSettingsPermissions()
+        }
         when (mode) {
             PrivilegeMode.ROOT -> {
                 val escaped = innerCommand.replace("\"", "\\\"")

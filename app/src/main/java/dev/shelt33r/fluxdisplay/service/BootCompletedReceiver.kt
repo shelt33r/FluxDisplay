@@ -17,8 +17,16 @@ class BootCompletedReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         app.appScope.launch {
             try {
-                val enabled = app.container.preferencesRepository.globalSettingsFlow.first().monitorEnabled
-                if (enabled) {
+                val repo = app.container.preferencesRepository
+                val settings = repo.globalSettingsFlow.first()
+                val profiles = repo.appProfilesFlow.first()
+                val hasActiveRules = profiles.values.any { it.isConfigured } ||
+                    settings.batterySaverBypassEnabled ||
+                    settings.chargeMaxHzEnabled ||
+                    settings.lowBattery60HzEnabled ||
+                    settings.thermalLimit60HzEnabled ||
+                    (settings.hzOverlayEnabled && settings.overlayOnlyInConfiguredApps)
+                if (settings.monitorEnabled && hasActiveRules) {
                     runCatching {
                         AppMonitorService.start(ctx)
                     }

@@ -10,10 +10,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.hardware.display.DisplayManager
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
+import android.view.Display
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import dev.shelt33r.fluxdisplay.FluxDisplayApp
@@ -53,25 +57,89 @@ class AppMonitorService : Service() {
     private var latestAppProfiles: Map<String, AppRefreshProfile> = emptyMap()
     @Volatile
     private var lastBatteryOverride: String? = null
+    @Volatile
+    private var isScreenOn: Boolean = true
     private var resolutionSwitchJob: Job? = null
+    private var displayListenerRegistered = false
+    private var lastDisplaySignature: Triple<Int, Int, Int>? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (!isScreenOn || displayId != Display.DEFAULT_DISPLAY) return
+            val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager ?: return
+            val display = dm.getDisplay(Display.DEFAULT_DISPLAY) ?: return
+            val sig = Triple(
+                display.mode.physicalWidth,
+                display.mode.physicalHeight,
+                display.supportedModes.size
+            )
+            if (lastDisplaySignature == null) {
+                lastDisplaySignature = sig
+                return
+            }
+            if (sig != lastDisplaySignature) {
+                lastDisplaySignature = sig
+                val container = (application as FluxDisplayApp).container
+                container.refreshRateManager.refreshSupportedRates()
+                serviceScope.launch {
+                    container.resolutionManager.refreshDisplayInfo()
+                }
+            }
+        }
+    }
+
+    private fun needsTaskStackMonitor(
+        settings: GlobalSettingsState = latestSettings,
+        profiles: Map<String, AppRefreshProfile> = latestAppProfiles
+    ): Boolean {
+        return profiles.values.any { it.isConfigured } || settings.overlayOnlyInConfiguredApps
+    }
+
+    private fun syncTaskStackMonitorState() {
+        if (isScreenOn && needsTaskStackMonitor()) {
+            taskStackMonitor.startAsync()
+        } else if (!isScreenOn) {
+            taskStackMonitor.sleepForScreenOff()
+        } else {
+            taskStackMonitor.stop()
+        }
+    }
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
+                    isScreenOn = false
+                    unregisterDisplayListener()
                     batterySaverBypass.pause()
                     taskStackMonitor.sleepForScreenOff()
                     (application as FluxDisplayApp).container.hzOverlayManager.pauseForScreenOff()
                 }
                 Intent.ACTION_SCREEN_ON -> {
+                    isScreenOn = true
+                    registerDisplayListener()
                     batterySaverBypass.start()
                     (application as FluxDisplayApp).container.hzOverlayManager.resumeForScreenOn()
-                    serviceScope.launch {
-                        taskStackMonitor.start()
+                    syncTaskStackMonitorState()
+                    if (latestSettings.chargeMaxHzEnabled ||
+                        latestSettings.lowBattery60HzEnabled ||
+                        latestSettings.thermalLimit60HzEnabled
+                    ) {
+                        val stickyBattery = runCatching {
+                            registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                        }.getOrNull()
+                        if (stickyBattery != null) {
+                            handleBatteryChanged(stickyBattery)
+                        }
                     }
                 }
                 Intent.ACTION_BATTERY_CHANGED -> {
-                    handleBatteryChanged(intent)
+                    if (isScreenOn) {
+                        handleBatteryChanged(intent)
+                    }
                 }
             }
         }
@@ -80,7 +148,10 @@ class AppMonitorService : Service() {
     private fun handleBatteryChanged(intent: Intent) {
         val rm = (application as FluxDisplayApp).container.refreshRateManager
         val settings = latestSettings
-        if (!settings.chargeMaxHzEnabled && !settings.lowBattery60HzEnabled) {
+        if (!settings.chargeMaxHzEnabled &&
+            !settings.lowBattery60HzEnabled &&
+            !settings.thermalLimit60HzEnabled
+        ) {
             rm.isLowBattery60OverrideActive = false
             if (lastBatteryOverride != null) {
                 lastBatteryOverride = null
@@ -95,14 +166,21 @@ class AppMonitorService : Service() {
         val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
         val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
         val pct = if (level >= 0) (level * 100) / scale else 100
+        val tempTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
+        val thermalHot = settings.thermalLimit60HzEnabled && (
+            tempTenths >= THERMAL_LIMIT_ON_TENTHS ||
+                (lastBatteryOverride == "THERMAL_60" && tempTenths >= THERMAL_LIMIT_OFF_TENTHS)
+            )
 
         val overrideKey = when {
-            settings.chargeMaxHzEnabled && plugged -> "CHARGE_MAX"
+            thermalHot -> "THERMAL_60"
             settings.lowBattery60HzEnabled && !plugged && pct <= 20 -> "LOW_BATTERY_60"
+            settings.chargeMaxHzEnabled && plugged -> "CHARGE_MAX"
             else -> null
         }
 
-        rm.isLowBattery60OverrideActive = (overrideKey == "LOW_BATTERY_60")
+        rm.isLowBattery60OverrideActive =
+            (overrideKey == "LOW_BATTERY_60" || overrideKey == "THERMAL_60")
 
         if (overrideKey == lastBatteryOverride) return
         lastBatteryOverride = overrideKey
@@ -114,7 +192,7 @@ class AppMonitorService : Service() {
                     val maxHz = rates.lastOrNull() ?: rm.panelInfo.value.maxHz
                     rm.applyProfile(AppRefreshProfile(RefreshMode.FIXED, maxHz), force = false)
                 }
-                "LOW_BATTERY_60" -> {
+                "LOW_BATTERY_60", "THERMAL_60" -> {
                     val minHz = (rates.firstOrNull() ?: 60).coerceAtMost(60)
                     rm.applyProfile(AppRefreshProfile(RefreshMode.FIXED, minHz), force = false)
                 }
@@ -136,7 +214,11 @@ class AppMonitorService : Service() {
                     currentForegroundPkg = pkg
                     val profile = latestAppProfiles[pkg]
                         ?: container.preferencesRepository.appProfilesFlow.first()[pkg]
-                    container.refreshRateManager.onForegroundAppChanged(pkg)
+                    if (lastBatteryOverride == null) {
+                        container.refreshRateManager.onForegroundAppChanged(pkg)
+                    } else {
+                        container.refreshRateManager.setActivePackage(pkg)
+                    }
                     val targetScale = profile?.resolutionScale ?: AppResolutionScale.DEFAULT
                     resolutionSwitchJob?.cancel()
                     resolutionSwitchJob = serviceScope.launch {
@@ -165,17 +247,21 @@ class AppMonitorService : Service() {
             var batteryInitialized = false
             container.preferencesRepository.globalSettingsFlow.collect { settings ->
                 val batteryRulesChanged = settings.chargeMaxHzEnabled != latestSettings.chargeMaxHzEnabled ||
-                    settings.lowBattery60HzEnabled != latestSettings.lowBattery60HzEnabled
+                    settings.lowBattery60HzEnabled != latestSettings.lowBattery60HzEnabled ||
+                    settings.thermalLimit60HzEnabled != latestSettings.thermalLimit60HzEnabled
                 latestSettings = settings
                 if (!batteryInitialized || batteryRulesChanged) {
                     batteryInitialized = true
-                    val stickyBattery = runCatching {
-                        registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-                    }.getOrNull()
-                    if (stickyBattery != null) {
-                        handleBatteryChanged(stickyBattery)
+                    if (isScreenOn) {
+                        val stickyBattery = runCatching {
+                            registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                        }.getOrNull()
+                        if (stickyBattery != null) {
+                            handleBatteryChanged(stickyBattery)
+                        }
                     }
                 }
+                syncTaskStackMonitorState()
                 refreshOverlayVisibility(container)
             }
         }
@@ -183,6 +269,7 @@ class AppMonitorService : Service() {
         serviceScope.launch {
             container.preferencesRepository.appProfilesFlow.collect { profiles ->
                 latestAppProfiles = profiles
+                syncTaskStackMonitorState()
                 refreshOverlayVisibility(container)
             }
         }
@@ -196,11 +283,11 @@ class AppMonitorService : Service() {
         _isRunning.value = true
 
         val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
-        if (powerManager.isInteractive) {
+        isScreenOn = powerManager.isInteractive
+        if (isScreenOn) {
+            registerDisplayListener()
             batterySaverBypass.start()
-            serviceScope.launch {
-                taskStackMonitor.start()
-            }
+            syncTaskStackMonitorState()
         } else {
             _backendState.value = MonitorBackend.SLEEPING
         }
@@ -243,8 +330,13 @@ class AppMonitorService : Service() {
         resolutionSwitchJob?.cancel()
         resolutionSwitchJob = null
         unregisterScreenReceiver()
+        unregisterDisplayListener()
         batterySaverBypass.pause()
         taskStackMonitor.stop()
+        val app = application as FluxDisplayApp
+        app.appScope.launch {
+            app.container.resolutionManager.onForegroundAppChanged(AppResolutionScale.DEFAULT)
+        }
         _isRunning.value = false
         _backendState.value = MonitorBackend.IDLE
         serviceScope.cancel()
@@ -316,7 +408,12 @@ class AppMonitorService : Service() {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_BATTERY_CHANGED)
         }
-        registerReceiver(screenReceiver, filter)
+        ContextCompat.registerReceiver(
+            this,
+            screenReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         receiverRegistered = true
     }
 
@@ -326,6 +423,30 @@ class AppMonitorService : Service() {
         receiverRegistered = false
     }
 
+    private fun registerDisplayListener() {
+        if (displayListenerRegistered) return
+        val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager ?: return
+        runCatching {
+            val display = dm.getDisplay(Display.DEFAULT_DISPLAY)
+            if (display != null) {
+                lastDisplaySignature = Triple(
+                    display.mode.physicalWidth,
+                    display.mode.physicalHeight,
+                    display.supportedModes.size
+                )
+            }
+            dm.registerDisplayListener(displayListener, mainHandler)
+            displayListenerRegistered = true
+        }
+    }
+
+    private fun unregisterDisplayListener() {
+        if (!displayListenerRegistered) return
+        val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        runCatching { dm?.unregisterDisplayListener(displayListener) }
+        displayListenerRegistered = false
+    }
+
     companion object {
         private const val LEGACY_CHANNEL_ID = "flux_monitor_channel"
         private const val LEGACY_HIDDEN_CHANNEL_ID = "flux_monitor_hidden_v2"
@@ -333,6 +454,8 @@ class AppMonitorService : Service() {
         private const val CHANNEL_ID = "flux_monitor_hidden_v4"
         private const val NOTIFICATION_ID = 4021
         private const val RESOLUTION_DEBOUNCE_MS = 200L
+        private const val THERMAL_LIMIT_ON_TENTHS = 420
+        private const val THERMAL_LIMIT_OFF_TENTHS = 400
 
         private val _isRunning = MutableStateFlow(false)
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()

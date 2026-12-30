@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
@@ -69,18 +70,19 @@ class TaskStackMonitor(
 
     private var shizukuAtm: IActivityTaskManager? = null
     private var shizukuTaskListener: TaskStackListener? = null
+    private var shizukuDeathRecipient: IBinder.DeathRecipient? = null
+    private var shizukuRawBinder: IBinder? = null
     @Volatile
     private var lastReportedPackage: String? = null
     @Volatile
-    private var lastTaskStackCallbackMs: Long = 0L
+    private var monitoringWanted: Boolean = false
 
     private var usageFallbackJob: Job? = null
-    private var usageWatchdogJob: Job? = null
+    private var startJob: Job? = null
 
     private val rootCallback = object : ITaskChangeCallback.Stub() {
         override fun onForegroundAppChanged(packageName: String?) {
             if (!packageName.isNullOrBlank()) {
-                lastTaskStackCallbackMs = SystemClock.elapsedRealtime()
                 reportPackage(packageName)
             }
         }
@@ -100,12 +102,46 @@ class TaskStackMonitor(
             rootBound = false
             pendingRootBind?.complete(null)
             pendingRootBind = null
+            if (monitoringWanted && isScreenInteractive()) {
+                handleBinderDisconnected()
+            }
+        }
+    }
+
+    private fun handleBinderDisconnected() {
+        scope.launch {
+            if (!monitoringWanted || !isScreenInteractive()) return@launch
+            stopInternal(markSleeping = false, keepWanted = true)
+            if (!startUsageStatsFallback()) {
+                _backend.value = MonitorBackend.IDLE
+            }
+        }
+    }
+
+    private fun isScreenInteractive(): Boolean = runCatching {
+        (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive ?: true
+    }.getOrDefault(true)
+
+    fun startAsync() {
+        monitoringWanted = true
+        startJob?.cancel()
+        startJob = scope.launch {
+            start()
         }
     }
 
     suspend fun start() {
-        stopInternal(markSleeping = false)
+        monitoringWanted = true
+        if (!isScreenInteractive()) {
+            stopInternal(markSleeping = true, keepWanted = false)
+            return
+        }
+        stopInternal(markSleeping = false, keepWanted = true)
         val privilege = shellExecutor.refreshPrivileges()
+        if (!monitoringWanted || !isScreenInteractive()) {
+            stopInternal(markSleeping = !isScreenInteractive(), keepWanted = false)
+            return
+        }
 
         if (privilege.mode != PrivilegeMode.NONE) {
             // Grant only missing permissions so ACTION_SCREEN_ON avoids unnecessary shell calls
@@ -129,6 +165,11 @@ class TaskStackMonitor(
             }
         }
 
+        if (!monitoringWanted || !isScreenInteractive()) {
+            stopInternal(markSleeping = !isScreenInteractive(), keepWanted = false)
+            return
+        }
+
         when (privilege.mode) {
             PrivilegeMode.ROOT -> {
                 val ok = try {
@@ -138,12 +179,15 @@ class TaskStackMonitor(
                 } catch (_: Throwable) {
                     false
                 }
-                if (ok) {
-                    _backend.value = MonitorBackend.TASK_STACK_ROOT
-                    startTaskStackWatchdog()
+                if (!monitoringWanted || !isScreenInteractive()) {
+                    stopInternal(markSleeping = !isScreenInteractive(), keepWanted = false)
                     return
                 }
-                stopInternal(markSleeping = false)
+                if (ok) {
+                    _backend.value = MonitorBackend.TASK_STACK_ROOT
+                    return
+                }
+                stopInternal(markSleeping = false, keepWanted = true)
                 startUsageStatsFallback()
             }
             PrivilegeMode.SHIZUKU -> {
@@ -154,18 +198,21 @@ class TaskStackMonitor(
                 } catch (_: Throwable) {
                     false
                 }
-                if (ok) {
-                    _backend.value = MonitorBackend.TASK_STACK_SHIZUKU
-                    startTaskStackWatchdog()
+                if (!monitoringWanted || !isScreenInteractive()) {
+                    stopInternal(markSleeping = !isScreenInteractive(), keepWanted = false)
                     return
                 }
-                stopInternal(markSleeping = false)
+                if (ok) {
+                    _backend.value = MonitorBackend.TASK_STACK_SHIZUKU
+                    return
+                }
+                stopInternal(markSleeping = false, keepWanted = true)
                 startUsageStatsFallback()
             }
             PrivilegeMode.ADB_LOCAL,
             PrivilegeMode.WRITE_SECURE_ONLY,
             PrivilegeMode.NONE -> {
-                // Attempt UsageStats if permission was granted via ADB or manually
+                // Attempt UsageStats only if permission is granted
                 if (!startUsageStatsFallback()) {
                     _backend.value = MonitorBackend.IDLE
                 }
@@ -174,18 +221,33 @@ class TaskStackMonitor(
     }
 
     fun sleepForScreenOff() {
-        stopInternal(markSleeping = true)
+        monitoringWanted = false
+        startJob?.cancel()
+        startJob = null
+        stopInternal(markSleeping = true, keepWanted = false)
     }
 
     fun stop() {
-        stopInternal(markSleeping = false)
+        monitoringWanted = false
+        startJob?.cancel()
+        startJob = null
+        stopInternal(markSleeping = false, keepWanted = false)
     }
 
-    private fun stopInternal(markSleeping: Boolean) {
+    private fun stopInternal(markSleeping: Boolean, keepWanted: Boolean) {
+        if (!keepWanted) {
+            monitoringWanted = false
+        }
         usageFallbackJob?.cancel()
         usageFallbackJob = null
-        usageWatchdogJob?.cancel()
-        usageWatchdogJob = null
+
+        runCatching {
+            shizukuDeathRecipient?.let { recipient ->
+                shizukuRawBinder?.unlinkToDeath(recipient, 0)
+            }
+        }
+        shizukuDeathRecipient = null
+        shizukuRawBinder = null
 
         runCatching {
             shizukuTaskListener?.let { listener ->
@@ -233,7 +295,6 @@ class TaskStackMonitor(
             if (started) {
                 val initial = runCatching { monitor.topPackageName }.getOrNull()
                 if (!initial.isNullOrBlank()) {
-                    lastTaskStackCallbackMs = SystemClock.elapsedRealtime()
                     reportPackage(initial)
                 }
             } else {
@@ -263,21 +324,33 @@ class TaskStackMonitor(
             val listener = object : TaskStackListener() {
                 override fun onTaskStackChanged() {
                     val pkg = TaskInfoCompat.extractTopPackage(atm) ?: return
-                    lastTaskStackCallbackMs = SystemClock.elapsedRealtime()
                     reportPackage(pkg)
                 }
             }
+
+            val deathRecipient = IBinder.DeathRecipient {
+                if (monitoringWanted && isScreenInteractive()) {
+                    handleBinderDisconnected()
+                }
+            }
+            runCatching { rawBinder.linkToDeath(deathRecipient, 0) }
+            shizukuRawBinder = rawBinder
+            shizukuDeathRecipient = deathRecipient
 
             atm.registerTaskStackListener(listener)
             shizukuAtm = atm
             shizukuTaskListener = listener
 
             TaskInfoCompat.extractTopPackage(atm)?.let { pkg ->
-                lastTaskStackCallbackMs = SystemClock.elapsedRealtime()
                 reportPackage(pkg)
             }
             true
         } catch (_: Throwable) {
+            runCatching {
+                shizukuDeathRecipient?.let { shizukuRawBinder?.unlinkToDeath(it, 0) }
+            }
+            shizukuDeathRecipient = null
+            shizukuRawBinder = null
             runCatching {
                 shizukuTaskListener?.let { listener ->
                     shizukuAtm?.unregisterTaskStackListener(listener)
@@ -289,37 +362,11 @@ class TaskStackMonitor(
         }
     }
 
-    private fun startTaskStackWatchdog() {
-        val usageStatsManager =
-            context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return
-        usageWatchdogJob?.cancel()
-        usageWatchdogJob = scope.launch(Dispatchers.IO) {
-            var lastEventTs = 0L
-            val event = UsageEvents.Event()
-            while (isActive) {
-                delay(WATCHDOG_INTERVAL_MS)
-                val now = System.currentTimeMillis()
-                val detected = queryNewestForegroundPackage(
-                    usageStatsManager = usageStatsManager,
-                    fromTimeMs = now - 10_000L,
-                    toTimeMs = now,
-                    lastEventTs = lastEventTs,
-                    reusableEvent = event
-                )
-                if (detected != null) {
-                    val (pkg, ts) = detected
-                    lastEventTs = ts
-                    if (pkg != lastReportedPackage &&
-                        SystemClock.elapsedRealtime() - lastTaskStackCallbackMs > STALE_CALLBACK_MS
-                    ) {
-                        reportPackage(pkg)
-                    }
-                }
-            }
-        }
-    }
-
     private fun startUsageStatsFallback(): Boolean {
+        if (!hasUsageStatsPermission()) {
+            _backend.value = MonitorBackend.IDLE
+            return false
+        }
         val usageStatsManager =
             context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
                 ?: run {
@@ -327,16 +374,15 @@ class TaskStackMonitor(
                     return false
                 }
 
-        usageWatchdogJob?.cancel()
-        usageWatchdogJob = null
         usageFallbackJob?.cancel()
 
         _backend.value = MonitorBackend.USAGE_STATS_FALLBACK
         usageFallbackJob = scope.launch(Dispatchers.IO) {
             var firstTick = true
             var lastEventTs = 0L
+            var idleTicks = 0
             val event = UsageEvents.Event()
-            while (isActive) {
+            while (isActive && monitoringWanted && isScreenInteractive()) {
                 val now = System.currentTimeMillis()
                 val lookbackMs = if (firstTick) INITIAL_LOOKBACK_MS else QUERY_WINDOW_MS
                 firstTick = false
@@ -351,9 +397,17 @@ class TaskStackMonitor(
                 if (detected != null) {
                     val (pkg, ts) = detected
                     lastEventTs = ts
+                    idleTicks = 0
                     reportPackage(pkg)
+                } else {
+                    idleTicks++
                 }
-                delay(USAGE_POLL_INTERVAL_MS)
+                val intervalMs = if (idleTicks >= BACKOFF_IDLE_TICKS) {
+                    USAGE_POLL_IDLE_INTERVAL_MS
+                } else {
+                    USAGE_POLL_ACTIVE_INTERVAL_MS
+                }
+                delay(intervalMs)
             }
         }
         return true
@@ -410,10 +464,10 @@ class TaskStackMonitor(
     }
 
     companion object {
-        private const val USAGE_POLL_INTERVAL_MS = 100L
+        private const val USAGE_POLL_ACTIVE_INTERVAL_MS = 500L
+        private const val USAGE_POLL_IDLE_INTERVAL_MS = 1_500L
+        private const val BACKOFF_IDLE_TICKS = 4
         private const val INITIAL_LOOKBACK_MS = 60_000L
-        private const val QUERY_WINDOW_MS = 2_000L
-        private const val WATCHDOG_INTERVAL_MS = 1_000L
-        private const val STALE_CALLBACK_MS = 1_500L
+        private const val QUERY_WINDOW_MS = 3_000L
     }
 }

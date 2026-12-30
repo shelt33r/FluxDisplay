@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import dev.shelt33r.fluxdisplay.R
 import dev.shelt33r.fluxdisplay.core.display.DisplayPanelInfo
 import dev.shelt33r.fluxdisplay.core.monitor.MonitorBackend
+import dev.shelt33r.fluxdisplay.core.refresh.DisplayDiagnosticsSnapshot
 import dev.shelt33r.fluxdisplay.core.shell.PrivilegeMode
 import dev.shelt33r.fluxdisplay.core.shell.PrivilegeState
 import dev.shelt33r.fluxdisplay.data.AppRefreshProfile
@@ -91,6 +92,7 @@ fun SystemScreen(
     adbConnecting: Boolean,
     overlayDragMode: Boolean,
     adaptiveUnsupported: Boolean,
+    diagnostics: DisplayDiagnosticsSnapshot,
     onAdbPortChanged: (String) -> Unit,
     onAdbConnect: () -> Unit,
     onAdbDisconnect: () -> Unit,
@@ -110,6 +112,11 @@ fun SystemScreen(
     onGlobalProfileChanged: (AppRefreshProfile) -> Unit,
     onChargeMaxHzToggle: (Boolean) -> Unit,
     onLowBattery60HzToggle: (Boolean) -> Unit,
+    onThermalLimit60HzToggle: (Boolean) -> Unit,
+    onAddResolutionTilePreset: (Int) -> Unit,
+    onSaveCurrentResolutionToTile: () -> Unit,
+    onRemoveResolutionTileProfile: (String) -> Unit,
+    onRefreshDiagnostics: () -> Unit,
     onQuickTestRefreshRate: () -> Unit,
     onEmergencyReset: () -> Unit,
     onRestartSystemUi: () -> Unit,
@@ -758,8 +765,210 @@ fun SystemScreen(
                                 )
                             )
                         }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.thermal_limit_60hz_title),
+                                color = TextPrimary,
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = globalSettings.thermalLimit60HzEnabled,
+                                onCheckedChange = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onThermalLimit60HzToggle(it)
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = TextPrimary,
+                                    checkedTrackColor = CrimsonPrimary,
+                                    uncheckedThumbColor = TextMuted,
+                                    uncheckedTrackColor = SurfaceCard,
+                                    uncheckedBorderColor = BorderHairline
+                                )
+                            )
+                        }
                         }
                     }
+                }
+            }
+        }
+
+        // QS Resolution Tile Profiles
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionHeader(stringResource(R.string.section_resolution_tile))
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = SurfaceDark,
+                border = BorderStroke(1.dp, BorderHairline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.resolution_tile_hint),
+                        color = TextMuted,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(globalSettings.resolutionTileProfiles, key = { it.id }) { profile ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (profile.isNative) SurfaceCard else CrimsonContainer,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (profile.isNative) BorderHairline else CrimsonPrimary
+                                )
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = profile.label,
+                                        style = MonoTelemetryStyle.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (profile.isNative) TextPrimary else CrimsonPrimary
+                                        )
+                                    )
+                                    if (!profile.isNative) {
+                                        Text(
+                                            text = "×",
+                                            color = CrimsonPrimary,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.clickable {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onRemoveResolutionTileProfile(profile.id)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(listOf(90, 85, 75, 66, 50)) { pct ->
+                            val exists = globalSettings.resolutionTileProfiles.any { it.id == "scale_$pct" }
+                            if (!exists) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = SurfaceCard,
+                                    border = BorderStroke(1.dp, BorderHairline),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onAddResolutionTilePreset(pct)
+                                        }
+                                ) {
+                                    Text(
+                                        text = "+ $pct%",
+                                        style = MonoTelemetryStyle.copy(
+                                            fontSize = 11.sp,
+                                            color = TextInactive
+                                        ),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSaveCurrentResolutionToTile()
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, BorderHairline),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.btn_add_current_res),
+                            color = TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+
+        // On-demand Display Diagnostics (0% background battery)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SectionHeader(stringResource(R.string.section_diagnostics))
+                Text(
+                    text = stringResource(R.string.btn_refresh),
+                    style = MonoTelemetryStyle.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CrimsonPrimary
+                    ),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onRefreshDiagnostics()
+                        }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = SurfaceDark,
+                border = BorderStroke(1.dp, BorderHairline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val onLabel = stringResource(R.string.diag_on)
+                    val offLabel = stringResource(R.string.diag_off)
+                    DiagRow(
+                        label = stringResource(R.string.diag_active_hz),
+                        value = if (diagnostics.activeHz > 0) "${diagnostics.activeHz} Hz" else "—"
+                    )
+                    DiagRow(
+                        label = stringResource(R.string.diag_min_peak),
+                        value = "${diagnostics.minRefreshRate} / ${diagnostics.peakRefreshRate}"
+                    )
+                    DiagRow(
+                        label = stringResource(R.string.diag_user_hz),
+                        value = diagnostics.userRefreshRate
+                    )
+                    DiagRow(
+                        label = stringResource(R.string.diag_oem_modes),
+                        value = "${diagnostics.oneUiMode} / ${diagnostics.oplusMode}"
+                    )
+                    DiagRow(
+                        label = stringResource(R.string.diag_low_power),
+                        value = if (diagnostics.lowPower) onLabel else offLabel
+                    )
+                    DiagRow(
+                        label = stringResource(R.string.diag_sf_lock),
+                        value = if (diagnostics.surfaceFlingerLocked) onLabel else offLabel
+                    )
                 }
             }
         }
@@ -1014,6 +1223,29 @@ private fun TelemetryLine(label: String, value: String) {
             text = value,
             style = MonoTelemetryStyle.copy(
                 fontSize = 11.sp,
+                color = TextPrimary
+            )
+        )
+    }
+}
+
+@Composable
+private fun DiagRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            color = TextMuted,
+            fontSize = 11.sp
+        )
+        Text(
+            text = value,
+            style = MonoTelemetryStyle.copy(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = TextPrimary
             )
         )

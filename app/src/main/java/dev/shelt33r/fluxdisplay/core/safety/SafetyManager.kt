@@ -37,6 +37,15 @@ class SafetyManager(
     val dialogState: StateFlow<SafetyDialogState> = _dialogState.asStateFlow()
 
     private var countdownJob: Job? = null
+    @Volatile
+    private var previousConfig: PreviousDisplayConfig? = null
+
+    private data class PreviousDisplayConfig(
+        val width: Int,
+        val height: Int,
+        val dpi: Int,
+        val isOverridden: Boolean
+    )
 
     suspend fun applyWithSafety(width: Int, height: Int, dpi: Int): ShellResult {
         cancelCountdown()
@@ -47,22 +56,43 @@ class SafetyManager(
             height == display.physicalHeight &&
             dpi == display.physicalDpi
 
-        // Start Dead Man's Switch in an independent background shell process (12s)
-        val watchdogPid = shellExecutor.startDetachedAndGetPid(
-            "sleep $WATCHDOG_DELAY_SECONDS && wm size reset && wm density reset"
-        )
-        storeWatchdogPid(watchdogPid)
-
-        // Apply resolution and DPI atomically + reload gesture navbar overlay
-        val result = resolutionManager.applyResolution(width, height, dpi, isNative = isNative)
-        if (!result.isSuccess) {
-            killPid(watchdogPid)
-            storeWatchdogPid(null)
+        if (isNative) {
+            previousConfig = null
+            val result = resolutionManager.applyResolution(width, height, dpi, isNative = true)
+            if (result.isSuccess) {
+                resolutionManager.clearPerAppResolutionTracking()
+                resolutionManager.refreshDisplayInfo()
+            }
             return result
         }
 
-        if (isNative) {
-            resolutionManager.refreshDisplayInfo()
+        previousConfig = PreviousDisplayConfig(
+            width = display.activeWidth,
+            height = display.activeHeight,
+            dpi = display.activeDpi,
+            isOverridden = display.isOverridden
+        )
+
+        // Create a marker file token so the detached shell watchdog only reverts if unconfirmed.
+        val tokenPath = "$WATCHDOG_TOKEN_PREFIX${System.currentTimeMillis()}"
+        val watchdogRollbackCmd = buildWatchdogRollbackCommand(tokenPath, previousConfig)
+        shellExecutor.exec("touch '$tokenPath'")
+        val watchdogPid = shellExecutor.startDetachedAndGetPid(
+            "sleep $WATCHDOG_DELAY_SECONDS && [ -f '$tokenPath' ] && rm -f '$tokenPath' && ($watchdogRollbackCmd)"
+        )
+        if (watchdogPid == null) {
+            shellExecutor.exec("rm -f '$tokenPath'")
+            previousConfig = null
+            return ShellResult(-1, "", "Failed to start safety watchdog")
+        }
+        storeWatchdogState(watchdogPid, tokenPath)
+
+        // Apply resolution and DPI atomically + reload gesture navbar overlay
+        val result = resolutionManager.applyResolution(width, height, dpi, isNative = false)
+        if (!result.isSuccess) {
+            disarmWatchdog(watchdogPid, tokenPath)
+            previousConfig = null
+            return result
         }
 
         _dialogState.value = SafetyDialogState(
@@ -77,6 +107,18 @@ class SafetyManager(
 
         startCountdown()
         return result
+    }
+
+    private fun buildWatchdogRollbackCommand(
+        tokenPath: String,
+        previous: PreviousDisplayConfig?
+    ): String {
+        val restore = if (previous != null && previous.isOverridden) {
+            "wm size ${previous.width}x${previous.height} && wm density ${previous.dpi}"
+        } else {
+            "wm size reset && wm density reset"
+        }
+        return "$restore; ${ResolutionManager.RELOAD_GESTURE_OVERLAY_CMD}"
     }
 
     private fun startCountdown() {
@@ -99,13 +141,11 @@ class SafetyManager(
     fun confirmChanges() {
         cancelCountdown()
         val pid = _dialogState.value.watchdogPid ?: getStoredWatchdogPid()
+        val tokenPath = getStoredWatchdogToken()
+        previousConfig = null
         _dialogState.value = SafetyDialogState()
         appScope.launch {
-            try {
-                killPid(pid)
-            } finally {
-                storeWatchdogPid(null)
-            }
+            disarmWatchdog(pid, tokenPath)
             resolutionManager.clearPerAppResolutionTracking()
             resolutionManager.reloadGestureOverlay()
             resolutionManager.refreshDisplayInfo()
@@ -115,15 +155,18 @@ class SafetyManager(
     fun revertChanges() {
         cancelCountdown()
         val pid = _dialogState.value.watchdogPid ?: getStoredWatchdogPid()
+        val tokenPath = getStoredWatchdogToken()
+        val restore = previousConfig
+        previousConfig = null
         _dialogState.value = SafetyDialogState()
         appScope.launch {
-            try {
-                killPid(pid)
-            } finally {
-                storeWatchdogPid(null)
-            }
+            disarmWatchdog(pid, tokenPath)
             resolutionManager.clearPerAppResolutionTracking()
-            resolutionManager.resetResolution()
+            if (restore != null && restore.isOverridden) {
+                resolutionManager.applyResolution(restore.width, restore.height, restore.dpi, isNative = false)
+            } else {
+                resolutionManager.resetResolution()
+            }
             resolutionManager.refreshDisplayInfo()
         }
     }
@@ -131,9 +174,10 @@ class SafetyManager(
     suspend fun emergencyReset(): ShellResult {
         cancelCountdown()
         val pid = _dialogState.value.watchdogPid ?: getStoredWatchdogPid()
+        val tokenPath = getStoredWatchdogToken()
+        previousConfig = null
         _dialogState.value = SafetyDialogState()
-        killPid(pid)
-        storeWatchdogPid(null)
+        disarmWatchdog(pid, tokenPath)
         resolutionManager.clearPerAppResolutionTracking()
         val result = resolutionManager.resetResolution()
         // Also restore all refresh-rate keys & SurfaceFlinger mode lock to factory defaults
@@ -144,6 +188,7 @@ class SafetyManager(
                 "settings delete secure refresh_rate_mode; " +
                 "settings delete secure oplus_customize_screen_refresh_rate; " +
                 "device_config delete display_manager peak_refresh_rate_default; " +
+                "device_config set_sync_disabled_for_tests none; " +
                 "service call SurfaceFlinger 1035 i32 -1"
         )
         resolutionManager.refreshDisplayInfo()
@@ -152,9 +197,20 @@ class SafetyManager(
 
     private suspend fun killStoredWatchdog() {
         val pid = getStoredWatchdogPid()
-        if (pid != null) {
+        val tokenPath = getStoredWatchdogToken()
+        if (pid != null || tokenPath != null) {
+            disarmWatchdog(pid, tokenPath)
+        }
+    }
+
+    private suspend fun disarmWatchdog(pid: Int?, tokenPath: String?) {
+        try {
+            if (!tokenPath.isNullOrBlank()) {
+                shellExecutor.exec("rm -f '$tokenPath'")
+            }
             killPid(pid)
-            storeWatchdogPid(null)
+        } finally {
+            storeWatchdogState(null, null)
         }
     }
 
@@ -169,12 +225,19 @@ class SafetyManager(
         countdownJob = null
     }
 
-    private fun storeWatchdogPid(pid: Int?) {
-        if (pid != null && pid > 0) {
-            prefs.edit().putInt(KEY_WATCHDOG_PID, pid).apply()
-        } else {
-            prefs.edit().remove(KEY_WATCHDOG_PID).apply()
-        }
+    private fun storeWatchdogState(pid: Int?, tokenPath: String?) {
+        prefs.edit().apply {
+            if (pid != null && pid > 0) {
+                putInt(KEY_WATCHDOG_PID, pid)
+            } else {
+                remove(KEY_WATCHDOG_PID)
+            }
+            if (!tokenPath.isNullOrBlank()) {
+                putString(KEY_WATCHDOG_TOKEN, tokenPath)
+            } else {
+                remove(KEY_WATCHDOG_TOKEN)
+            }
+        }.apply()
     }
 
     private fun getStoredWatchdogPid(): Int? {
@@ -182,10 +245,14 @@ class SafetyManager(
         return if (pid > 0) pid else null
     }
 
+    private fun getStoredWatchdogToken(): String? = prefs.getString(KEY_WATCHDOG_TOKEN, null)
+
     companion object {
         private const val PREFS_NAME = "flux_safety_prefs"
         private const val KEY_WATCHDOG_PID = "watchdog_pid"
+        private const val KEY_WATCHDOG_TOKEN = "watchdog_token"
+        private const val WATCHDOG_TOKEN_PREFIX = "/data/local/tmp/fluxdisplay_wd_"
         private const val CONFIRM_TIMEOUT_SECONDS = 10
-        private const val WATCHDOG_DELAY_SECONDS = 12
+        private const val WATCHDOG_DELAY_SECONDS = 15
     }
 }

@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.widget.Toast
 import dev.shelt33r.fluxdisplay.FluxDisplayApp
 import dev.shelt33r.fluxdisplay.R
+import dev.shelt33r.fluxdisplay.core.safety.ShortcutHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -12,6 +13,10 @@ class EmergencyResetActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.action != ShortcutHelper.ACTION_EMERGENCY_RESET) {
+            finish()
+            return
+        }
         val app = application as FluxDisplayApp
         val appContext = applicationContext
         app.appScope.launch {

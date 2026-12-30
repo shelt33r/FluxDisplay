@@ -3,6 +3,7 @@ package dev.shelt33r.fluxdisplay
 import dev.shelt33r.fluxdisplay.core.display.DisplayCalculator
 import dev.shelt33r.fluxdisplay.core.display.ResolutionPreset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -98,6 +99,16 @@ class DisplayCalculatorTest {
             assertEquals(0, hFromOdd % 2)
             assertEquals(0, wFromOdd % 2)
         }
+    }
+
+    @Test
+    fun isSafeDisplayConfig_rejectsExtremeOrUnclickableValues() {
+        assertTrue(DisplayCalculator.isSafeDisplayConfig(1080, 2400, 420, 1080, 2400))
+        assertTrue(DisplayCalculator.isSafeDisplayConfig(720, 1600, 280, 1080, 2400))
+        assertFalse(DisplayCalculator.isSafeDisplayConfig(99999, 2400, 420, 1080, 2400))
+        assertFalse(DisplayCalculator.isSafeDisplayConfig(540, 1200, 960, 1080, 2400))
+        assertFalse(DisplayCalculator.isSafeDisplayConfig(200, 400, 160, 1080, 2400))
+        assertFalse(DisplayCalculator.isSafeDisplayConfig(1080, 2400, 1500, 1080, 2400))
     }
 
     @Test

@@ -113,6 +113,7 @@ class MainActivity : AppCompatActivity() {
                 val adbConnecting by viewModel.adbConnecting.collectAsStateWithLifecycle()
                 val overlayDragMode by viewModel.overlayDragMode.collectAsStateWithLifecycle()
                 val adaptiveUnsupported by viewModel.adaptiveUnsupported.collectAsStateWithLifecycle()
+                val diagnostics by viewModel.diagnostics.collectAsStateWithLifecycle()
                 val uiScope = rememberCoroutineScope()
 
                 val exportLauncher = rememberLauncherForActivityResult(
@@ -206,7 +207,11 @@ class MainActivity : AppCompatActivity() {
                                     onProfileChanged = viewModel::setAppProfile
                                 )
                                 }
-                                FluxTab.SYSTEM -> SystemScreen(
+                                FluxTab.SYSTEM -> {
+                                    LaunchedEffect(Unit) {
+                                        viewModel.refreshDiagnostics()
+                                    }
+                                    SystemScreen(
                                     privilegeState = privilegeState,
                                     monitorRunning = monitorRunning,
                                     monitorBackend = monitorBackend,
@@ -220,6 +225,7 @@ class MainActivity : AppCompatActivity() {
                                     adbConnecting = adbConnecting,
                                     overlayDragMode = overlayDragMode,
                                     adaptiveUnsupported = adaptiveUnsupported,
+                                    diagnostics = diagnostics,
                                     onAdbPortChanged = viewModel::onAdbPortChanged,
                                     onAdbConnect = viewModel::connectAdb,
                                     onAdbDisconnect = viewModel::disconnectAdb,
@@ -241,10 +247,16 @@ class MainActivity : AppCompatActivity() {
                                     onGlobalProfileChanged = viewModel::setGlobalProfile,
                                     onChargeMaxHzToggle = viewModel::setChargeMaxHzEnabled,
                                     onLowBattery60HzToggle = viewModel::setLowBattery60HzEnabled,
+                                    onThermalLimit60HzToggle = viewModel::setThermalLimit60HzEnabled,
+                                    onAddResolutionTilePreset = viewModel::addResolutionTilePreset,
+                                    onSaveCurrentResolutionToTile = viewModel::saveCurrentInputAsTileProfile,
+                                    onRemoveResolutionTileProfile = viewModel::removeResolutionTileProfile,
+                                    onRefreshDiagnostics = viewModel::refreshDiagnostics,
                                     onQuickTestRefreshRate = viewModel::quickTestRefreshRate,
                                     onEmergencyReset = viewModel::emergencyReset,
                                     onRestartSystemUi = viewModel::restartSystemUi
                                 )
+                                }
                             }
                         }
                     }

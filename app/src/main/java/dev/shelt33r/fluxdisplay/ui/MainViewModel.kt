@@ -18,6 +18,7 @@ import dev.shelt33r.fluxdisplay.core.display.DisplayMetricsState
 import dev.shelt33r.fluxdisplay.core.display.DisplayPanelInfo
 import dev.shelt33r.fluxdisplay.core.display.ResolutionPreset
 import dev.shelt33r.fluxdisplay.core.monitor.MonitorBackend
+import dev.shelt33r.fluxdisplay.core.refresh.DisplayDiagnosticsSnapshot
 import dev.shelt33r.fluxdisplay.core.safety.SafetyDialogState
 import dev.shelt33r.fluxdisplay.core.shell.PrivilegeMode
 import dev.shelt33r.fluxdisplay.core.shell.PrivilegeState
@@ -26,18 +27,21 @@ import dev.shelt33r.fluxdisplay.data.GlobalSettingsState
 import dev.shelt33r.fluxdisplay.data.InstalledAppInfo
 import dev.shelt33r.fluxdisplay.data.OverlayDisplayMode
 import dev.shelt33r.fluxdisplay.data.RefreshMode
+import dev.shelt33r.fluxdisplay.data.ResolutionTileProfile
 import dev.shelt33r.fluxdisplay.service.AppMonitorService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class AppFilter(@StringRes val labelRes: Int) {
     USER(R.string.filter_user),
+    GAMES(R.string.filter_games),
     SYSTEM(R.string.filter_system),
     CONFIGURED(R.string.filter_configured)
 }
@@ -120,6 +124,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _adaptiveUnsupported = MutableStateFlow(false)
     val adaptiveUnsupported: StateFlow<Boolean> = _adaptiveUnsupported.asStateFlow()
 
+    private val _diagnostics = MutableStateFlow(DisplayDiagnosticsSnapshot())
+    val diagnostics: StateFlow<DisplayDiagnosticsSnapshot> = _diagnostics.asStateFlow()
+
+    fun refreshDiagnostics() {
+        _diagnostics.value = container.refreshRateManager.readDiagnostics()
+    }
+
     fun onAdbPortChanged(raw: String) {
         _adbPortText.value = raw.filter { it.isDigit() }.take(5)
     }
@@ -134,7 +145,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (ok) {
                 val metrics = container.resolutionManager.refreshDisplayInfo()
                 syncInputsFromMetrics(metrics)
-                if (!AppMonitorService.isRunning.value) {
+                if (hasActiveMonitorRules() && !AppMonitorService.isRunning.value) {
                     container.preferencesRepository.setMonitorEnabled(true)
                     AppMonitorService.start(app)
                 }
@@ -176,14 +187,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             syncInputsFromMetrics(metrics)
             val rates = container.refreshRateManager.refreshSupportedRates()
             val hasHighRefreshRate = (rates.maxOrNull() ?: 60) > 60
-            if (hasHighRefreshRate && !AppMonitorService.isRunning.value) {
-                container.preferencesRepository.setMonitorEnabled(true)
+            val settings = container.preferencesRepository.globalSettingsFlow.first()
+            val profiles = container.preferencesRepository.appProfilesFlow.first()
+            if (settings.monitorEnabled && hasActiveMonitorRules(settings, profiles) && !AppMonitorService.isRunning.value) {
                 AppMonitorService.start(app)
             }
             if (hasHighRefreshRate) {
                 probeAdaptiveSupport()
             }
         }
+    }
+
+    private suspend fun hasActiveMonitorRules(): Boolean {
+        val settings = container.preferencesRepository.globalSettingsFlow.first()
+        val profiles = container.preferencesRepository.appProfilesFlow.first()
+        return hasActiveMonitorRules(settings, profiles)
+    }
+
+    private fun hasActiveMonitorRules(
+        settings: GlobalSettingsState,
+        profiles: Map<String, AppRefreshProfile>
+    ): Boolean {
+        return profiles.values.any { it.isConfigured } ||
+            settings.batterySaverBypassEnabled ||
+            settings.chargeMaxHzEnabled ||
+            settings.lowBattery60HzEnabled ||
+            settings.thermalLimit60HzEnabled ||
+            (settings.hzOverlayEnabled && settings.overlayOnlyInConfiguredApps)
     }
 
     fun ensureAppsLoaded() {
@@ -315,8 +345,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val height = state.heightText.toIntOrNull()
         val dpi = state.dpiText.toIntOrNull()
 
+        val display = displayState.value
         if (width == null || height == null || dpi == null ||
-            width < 240 || height < 240 || dpi < 72
+            !DisplayCalculator.isSafeDisplayConfig(
+                width = width,
+                height = height,
+                dpi = dpi,
+                physicalWidth = display.physicalWidth,
+                physicalHeight = display.physicalHeight
+            )
         ) {
             showBanner(app.getString(R.string.banner_invalid_dimensions))
             return
@@ -414,17 +451,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setBatterySaverBypassEnabled(enabled: Boolean) {
         viewModelScope.launch {
             container.preferencesRepository.setBatterySaverBypassEnabled(enabled)
+            val rm = container.refreshRateManager
+            val maxHz = rm.supportedRates.value.maxOrNull() ?: rm.panelInfo.value.maxHz
             if (enabled) {
-                val rm = container.refreshRateManager
-                if (rm.isPowerSaveModeActive() && !rm.isLowBattery60OverrideActive) {
-                    rm.applyPreemptiveDeviceConfig()
-                }
+                val fixedMax = AppRefreshProfile(RefreshMode.FIXED, maxHz)
+                container.preferencesRepository.setGlobalProfile(fixedMax)
+                rm.applyProfile(fixedMax, force = true)
                 if (!monitorRunning.value) {
                     container.preferencesRepository.setMonitorEnabled(true)
                     AppMonitorService.start(app)
                 }
             } else {
-                container.refreshRateManager.releaseBypassAndRestoreProfile()
+                val adaptiveMax = AppRefreshProfile(RefreshMode.ADAPTIVE, maxHz)
+                container.preferencesRepository.setGlobalProfile(adaptiveMax)
+                rm.releaseBypassAndRestoreProfile()
             }
             showBanner(
                 app.getString(
@@ -488,6 +528,61 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setLowBattery60HzEnabled(enabled: Boolean) {
         viewModelScope.launch {
             container.preferencesRepository.setLowBattery60HzEnabled(enabled)
+        }
+    }
+
+    fun setThermalLimit60HzEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            container.preferencesRepository.setThermalLimit60HzEnabled(enabled)
+            if (enabled && !AppMonitorService.isRunning.value) {
+                container.preferencesRepository.setMonitorEnabled(true)
+                AppMonitorService.start(app)
+            }
+        }
+    }
+
+    fun addResolutionTilePreset(scalePercent: Int) {
+        viewModelScope.launch {
+            val current = globalSettings.value.resolutionTileProfiles
+            val item = ResolutionTileProfile.scaleProfile(scalePercent)
+            if (current.any { it.id == item.id }) return@launch
+            container.preferencesRepository.setResolutionTileProfiles(current + item)
+            showBanner(app.getString(R.string.banner_tile_profile_saved, item.label))
+        }
+    }
+
+    fun saveCurrentInputAsTileProfile() {
+        val state = _inputState.value
+        val display = displayState.value
+        val width = state.widthText.toIntOrNull()
+        val height = state.heightText.toIntOrNull()
+        val dpi = state.dpiText.toIntOrNull()
+        if (width == null || height == null || dpi == null ||
+            !DisplayCalculator.isSafeDisplayConfig(
+                width = width,
+                height = height,
+                dpi = dpi,
+                physicalWidth = display.physicalWidth,
+                physicalHeight = display.physicalHeight
+            )
+        ) {
+            showBanner(app.getString(R.string.banner_invalid_dimensions))
+            return
+        }
+        viewModelScope.launch {
+            val current = globalSettings.value.resolutionTileProfiles
+            val item = ResolutionTileProfile.customProfile(width, height, dpi)
+            if (current.any { it.id == item.id }) return@launch
+            container.preferencesRepository.setResolutionTileProfiles(current + item)
+            showBanner(app.getString(R.string.banner_tile_profile_saved, item.label))
+        }
+    }
+
+    fun removeResolutionTileProfile(id: String) {
+        viewModelScope.launch {
+            val updated = globalSettings.value.resolutionTileProfiles
+                .filterNot { it.id == id && !it.isNative }
+            container.preferencesRepository.setResolutionTileProfiles(updated)
         }
     }
 
@@ -616,12 +711,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val isSystem = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
                         (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
                     val icon = runCatching { pm.getApplicationIcon(info) }.getOrNull()
+                    val isGame = info.category == ApplicationInfo.CATEGORY_GAME ||
+                        (@Suppress("DEPRECATION") (info.flags and ApplicationInfo.FLAG_IS_GAME) != 0)
                     InstalledAppInfo(
                         packageName = info.packageName,
                         label = label,
                         isSystem = isSystem,
                         icon = icon,
-                        isLauncher = info.packageName == launcherPkg
+                        isLauncher = info.packageName == launcherPkg,
+                        isGame = isGame
                     )
                 }.sortedWith(
                     compareByDescending<InstalledAppInfo> { it.isLauncher }

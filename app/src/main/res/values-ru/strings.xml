@@ -73,7 +73,7 @@
     <string name="btn_reset">Сброс</string>
     <string name="btn_apply_10s">Применить (10с)</string>
     <string name="tip_restart_systemui">Если после смены разрешения перестали работать жесты навигации (свайп домой) — нажмите «Перезапустить SystemUI» на вкладке Система.</string>
-    <string name="tip_hw_overlays_video">Примечание: при неродном разрешении видео может мерцать (чётче/мыльнее) из-за переключения Android между аппаратными наложениями (HWC) и GPU-композицией — адаптивная частота усиливает эффект. Без компромиссов это не исправить: помогает разрешение 100%, фиксированная частота (FIXED) или «Отключить аппаратные наложения» в настройках для разработчиков (выше расход батареи).</string>
+    <string name="tip_hw_overlays_video">Примечание: при неродном разрешении возможно мерцание чёткости (HWC/GPU). Вне игр экономия минимальна — лучше оставить 100%.</string>
 
     <!-- Диалог подтверждения -->
     <string name="safety_title">ПОДТВЕРДИТЕ ИЗМЕНЕНИЯ</string>
@@ -216,4 +216,21 @@
     <string name="banner_app_profiles_reset">Сброшено профилей: %1$d (системные ключи не тронуты)</string>
     <string name="badge_launcher">РАБ. СТОЛ</string>
     <string name="hint_adaptive_unsupported">Прошивка сообщает mDefaultRefreshRate=60 и mRefreshRateChangeable=false — адаптивный режим может залипать на 60 Гц. Лучше используйте Fixed.</string>
+    <string name="filter_games">Игры</string>
+    <string name="tile_resolution">Разрешение</string>
+    <string name="thermal_limit_60hz_title">60 Гц при нагреве батареи ≥ 42°C</string>
+    <string name="section_resolution_tile">ПЛИТКА РАЗРЕШЕНИЯ (QS)</string>
+    <string name="resolution_tile_hint">Плитка в шторке переключает эти профили по кругу (проценты или своё Ш×В + DPI).</string>
+    <string name="btn_add_current_res">+ Сохранить текущие Ш×В / DPI</string>
+    <string name="banner_tile_profile_saved">Добавлено в плитку: %1$s</string>
+    <string name="section_diagnostics">ДИАГНОСТИКА ДИСПЛЕЯ</string>
+    <string name="btn_refresh">Обновить</string>
+    <string name="diag_active_hz">Текущая частота</string>
+    <string name="diag_min_peak">min / peak</string>
+    <string name="diag_user_hz">user_refresh_rate</string>
+    <string name="diag_oem_modes">OneUI / OPlus</string>
+    <string name="diag_low_power">Энергосбережение (low_power)</string>
+    <string name="diag_sf_lock">Блокировка SurfaceFlinger 1035</string>
+    <string name="diag_on">ВКЛ</string>
+    <string name="diag_off">ВЫКЛ</string>
 </resources>

@@ -88,6 +88,30 @@ object DisplayCalculator {
         return (targetW.toDouble() / physicalW.toDouble()) * 100.0
     }
 
+    /**
+     * Validates resolution and DPI so the confirmation UI remains clickable on Android 15-17.
+     */
+    fun isSafeDisplayConfig(
+        width: Int,
+        height: Int,
+        dpi: Int,
+        physicalWidth: Int,
+        physicalHeight: Int
+    ): Boolean {
+        val maxW = (physicalWidth * 2).coerceAtLeast(3840)
+        val maxH = (physicalHeight * 2).coerceAtLeast(4800)
+        if (width !in MIN_SIDE_PX..maxW) return false
+        if (height !in MIN_SIDE_PX..maxH) return false
+        if (dpi !in MIN_DPI..MAX_DPI) return false
+        val smallestWidthDp = minOf(width, height) * 160.0 / dpi.toDouble()
+        return smallestWidthDp >= MIN_SMALLEST_WIDTH_DP
+    }
+
+    private const val MIN_SIDE_PX = 320
+    private const val MIN_DPI = 120
+    private const val MAX_DPI = 960
+    private const val MIN_SMALLEST_WIDTH_DP = 280.0
+
     private fun gcd(a: Int, b: Int): Int {
         var x = abs(a)
         var y = abs(b)

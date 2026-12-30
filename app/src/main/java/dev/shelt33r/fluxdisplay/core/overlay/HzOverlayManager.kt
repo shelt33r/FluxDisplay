@@ -1,7 +1,10 @@
 package dev.shelt33r.fluxdisplay.core.overlay
 
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -9,6 +12,7 @@ import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.TypedValue
@@ -17,6 +21,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import dev.shelt33r.fluxdisplay.core.shell.PrivilegeMode
 import dev.shelt33r.fluxdisplay.core.shell.ShellExecutor
 import dev.shelt33r.fluxdisplay.data.OverlayDisplayMode
@@ -36,6 +41,7 @@ class HzOverlayManager(
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+    private val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var badgeView: TextView? = null
@@ -43,7 +49,17 @@ class HzOverlayManager(
     @Volatile
     private var isShowing = false
     private var listenerRegistered = false
+    private var screenReceiverRegistered = false
     private var fpsJob: Job? = null
+
+    private val screenStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> pauseForScreenOff()
+                Intent.ACTION_SCREEN_ON -> resumeForScreenOn()
+            }
+        }
+    }
 
     @Volatile
     private var displayMode: OverlayDisplayMode = OverlayDisplayMode.FPS_ONLY
@@ -151,11 +167,14 @@ class HzOverlayManager(
                 badgeView = view
                 windowParams = params
                 isShowing = true
-                registerDisplayListener()
-                readDisplayHz()
-                renderBadgeText()
-                if (displayMode.requiresFps) {
-                    startFpsLoopIfPermitted()
+                registerScreenReceiver()
+                if (powerManager.isInteractive) {
+                    registerDisplayListener()
+                    readDisplayHz()
+                    renderBadgeText()
+                    if (displayMode.requiresFps) {
+                        startFpsLoopIfPermitted()
+                    }
                 }
             }
         }
@@ -165,6 +184,7 @@ class HzOverlayManager(
         mainHandler.post {
             stopFpsLoop()
             unregisterDisplayListener()
+            unregisterScreenReceiver()
             val view = badgeView
             badgeView = null
             windowParams = null
@@ -239,6 +259,7 @@ class HzOverlayManager(
 
     private fun startFpsLoopIfPermitted() {
         stopFpsLoop()
+        if (!powerManager.isInteractive) return
         fpsJob = scope.launch(Dispatchers.IO) {
             val mode = shellExecutor.privilegeState.value.mode
             if (mode != PrivilegeMode.ROOT &&
@@ -253,7 +274,7 @@ class HzOverlayManager(
             var prevCount: Long? = null
             var prevTimeMs = 0L
 
-            while (isActive && isShowing && displayMode.requiresFps) {
+            while (isActive && isShowing && displayMode.requiresFps && powerManager.isInteractive) {
                 val now = SystemClock.elapsedRealtime()
                 val res = shellExecutor.exec(SURFACE_FLINGER_PAGE_FLIP_CMD)
                 val count = if (res.isSuccess) SurfaceFlingerFpsParser.parsePageFlipParcel(res.stdout) else null
@@ -332,6 +353,29 @@ class HzOverlayManager(
         if (!listenerRegistered) return
         runCatching { displayManager.unregisterDisplayListener(displayListener) }
         listenerRegistered = false
+    }
+
+    private fun registerScreenReceiver() {
+        if (screenReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        screenReceiverRegistered = runCatching {
+            ContextCompat.registerReceiver(
+                context,
+                screenStateReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun unregisterScreenReceiver() {
+        if (!screenReceiverRegistered) return
+        runCatching { context.unregisterReceiver(screenStateReceiver) }
+        screenReceiverRegistered = false
     }
 
     private fun dp(value: Int): Int = TypedValue.applyDimension(

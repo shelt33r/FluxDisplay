@@ -37,7 +37,9 @@ class FluxPreferencesRepository(private val context: Context) {
             overlayX = prefs[KEY_OVERLAY_X] ?: -1,
             overlayY = prefs[KEY_OVERLAY_Y] ?: -1,
             chargeMaxHzEnabled = prefs[KEY_CHARGE_MAX_HZ] ?: false,
-            lowBattery60HzEnabled = prefs[KEY_LOW_BATTERY_60_HZ] ?: false
+            lowBattery60HzEnabled = prefs[KEY_LOW_BATTERY_60_HZ] ?: false,
+            thermalLimit60HzEnabled = prefs[KEY_THERMAL_LIMIT_60_HZ] ?: false,
+            resolutionTileProfiles = ResolutionTileProfile.deserializeList(prefs[KEY_RESOLUTION_TILE_PROFILES])
         )
     }
 
@@ -128,6 +130,23 @@ class FluxPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setThermalLimit60HzEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_THERMAL_LIMIT_60_HZ] = enabled
+        }
+    }
+
+    suspend fun setResolutionTileProfiles(profiles: List<ResolutionTileProfile>) {
+        val normalized = if (profiles.any { it.isNative }) {
+            profiles
+        } else {
+            listOf(ResolutionTileProfile.nativeProfile()) + profiles
+        }
+        dataStore.edit { prefs ->
+            prefs[KEY_RESOLUTION_TILE_PROFILES] = ResolutionTileProfile.serializeList(normalized)
+        }
+    }
+
     suspend fun exportBackupJson(): String {
         val global = globalSettingsFlow.first()
         val apps = appProfilesFlow.first()
@@ -150,6 +169,10 @@ class FluxPreferencesRepository(private val context: Context) {
             prefs[KEY_OVERLAY_Y] = payload.global.overlayY
             prefs[KEY_CHARGE_MAX_HZ] = payload.global.chargeMaxHzEnabled
             prefs[KEY_LOW_BATTERY_60_HZ] = payload.global.lowBattery60HzEnabled
+            prefs[KEY_THERMAL_LIMIT_60_HZ] = payload.global.thermalLimit60HzEnabled
+            prefs[KEY_RESOLUTION_TILE_PROFILES] = ResolutionTileProfile.serializeList(
+                payload.global.resolutionTileProfiles
+            )
 
             payload.apps.forEach { (pkg, profile) ->
                 if (profile.isConfigured) {
@@ -172,5 +195,7 @@ class FluxPreferencesRepository(private val context: Context) {
         private val KEY_OVERLAY_Y = intPreferencesKey("overlay_y")
         private val KEY_CHARGE_MAX_HZ = booleanPreferencesKey("charge_max_hz_enabled")
         private val KEY_LOW_BATTERY_60_HZ = booleanPreferencesKey("low_battery_60_hz_enabled")
+        private val KEY_THERMAL_LIMIT_60_HZ = booleanPreferencesKey("thermal_limit_60_hz_enabled")
+        private val KEY_RESOLUTION_TILE_PROFILES = stringPreferencesKey("resolution_tile_profiles")
     }
 }

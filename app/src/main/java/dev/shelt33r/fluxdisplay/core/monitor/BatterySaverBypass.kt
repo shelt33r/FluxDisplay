@@ -10,9 +10,12 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import dev.shelt33r.fluxdisplay.core.refresh.RefreshRateManager
 import dev.shelt33r.fluxdisplay.core.refresh.ResolvedRefreshProfile
+import dev.shelt33r.fluxdisplay.data.AppRefreshProfile
 import dev.shelt33r.fluxdisplay.data.FluxPreferencesRepository
+import dev.shelt33r.fluxdisplay.data.RefreshMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -87,7 +90,12 @@ class BatterySaverBypass(
         if (!receiverRegistered) {
             val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
             receiverRegistered = runCatching {
-                context.registerReceiver(powerSaveReceiver, filter)
+                ContextCompat.registerReceiver(
+                    context,
+                    powerSaveReceiver,
+                    filter,
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
                 true
             }.getOrDefault(false)
         }
@@ -143,6 +151,13 @@ class BatterySaverBypass(
                 overrideJob = scope.launch {
                     isApplyingBypass = true
                     try {
+                        if (bypassEnabledCached) {
+                            val maxHz = refreshRateManager.supportedRates.value.maxOrNull()
+                                ?: refreshRateManager.panelInfo.value.maxHz
+                            preferencesRepository.setGlobalProfile(
+                                AppRefreshProfile(RefreshMode.ADAPTIVE, maxHz)
+                            )
+                        }
                         refreshRateManager.releaseBypassAndRestoreProfile()
                     } finally {
                         isApplyingBypass = false
@@ -160,10 +175,9 @@ class BatterySaverBypass(
         }
 
         // 0 ms instant native ContentResolver write (no shell spawn overhead)
-        var instantOk = false
         isApplyingBypass = true
         try {
-            instantOk = refreshRateManager.applyInstantContentResolver(forceMinToTarget = false)
+            refreshRateManager.applyInstantContentResolver(forceMinToTarget = true)
         } finally {
             isApplyingBypass = false
         }
@@ -179,10 +193,10 @@ class BatterySaverBypass(
             val profile = refreshRateManager.resolveCurrentProfile()
             if (profile.targetHz <= 60) return@launch
 
-            if (!instantOk) {
-                refreshRateManager.applyPreemptiveDeviceConfig(profile.targetHz)
-                applyUniversalPacket(profile)
-            }
+            // Always apply full bypass packet (device_config + SurfaceFlinger 1035):
+            // ContentResolver alone returns true even when DisplayModeDirector still caps at 60 Hz.
+            refreshRateManager.applyPreemptiveDeviceConfig(profile.targetHz)
+            applyUniversalPacket(profile, forceCompositorLock = true)
 
             // Control verification check after 150 ms
             delay(VERIFY_DELAY_MS)
@@ -202,12 +216,12 @@ class BatterySaverBypass(
                     refreshRateManager.applyInstantContentResolver(
                         targetHz = profile.targetHz,
                         mode = profile.mode,
-                        forceMinToTarget = false
+                        forceMinToTarget = true
                     )
                 } finally {
                     isApplyingBypass = false
                 }
-                applyUniversalPacket(profile)
+                applyUniversalPacket(profile, forceCompositorLock = true)
             }
         }
     }
@@ -238,10 +252,13 @@ class BatterySaverBypass(
         return peakReset || miuiReset || oneUiReset || oplusReset
     }
 
-    private suspend fun applyUniversalPacket(profile: ResolvedRefreshProfile) {
+    private suspend fun applyUniversalPacket(
+        profile: ResolvedRefreshProfile,
+        forceCompositorLock: Boolean = false
+    ) {
         isApplyingBypass = true
         try {
-            refreshRateManager.executeUniversalBypass(profile)
+            refreshRateManager.executeUniversalBypass(profile, forceCompositorLock = forceCompositorLock)
         } finally {
             isApplyingBypass = false
         }

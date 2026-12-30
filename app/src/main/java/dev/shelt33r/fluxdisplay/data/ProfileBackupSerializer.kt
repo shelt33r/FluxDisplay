@@ -31,7 +31,8 @@ object ProfileBackupSerializer {
         sb.appendLine("    \"overlayX\": ${payload.global.overlayX},")
         sb.appendLine("    \"overlayY\": ${payload.global.overlayY},")
         sb.appendLine("    \"chargeMaxHzEnabled\": ${payload.global.chargeMaxHzEnabled},")
-        sb.appendLine("    \"lowBattery60HzEnabled\": ${payload.global.lowBattery60HzEnabled}")
+        sb.appendLine("    \"lowBattery60HzEnabled\": ${payload.global.lowBattery60HzEnabled},")
+        sb.appendLine("    \"thermalLimit60HzEnabled\": ${payload.global.thermalLimit60HzEnabled}")
         sb.appendLine("  },")
         sb.appendLine("  \"apps\": {")
         val entries = payload.apps.entries.sortedBy { it.key }
@@ -74,7 +75,8 @@ object ProfileBackupSerializer {
             overlayX = (globalMap["overlayX"] as? Number)?.toInt() ?: -1,
             overlayY = (globalMap["overlayY"] as? Number)?.toInt() ?: -1,
             chargeMaxHzEnabled = (globalMap["chargeMaxHzEnabled"] as? Boolean) ?: false,
-            lowBattery60HzEnabled = (globalMap["lowBattery60HzEnabled"] as? Boolean) ?: false
+            lowBattery60HzEnabled = (globalMap["lowBattery60HzEnabled"] as? Boolean) ?: false,
+            thermalLimit60HzEnabled = (globalMap["thermalLimit60HzEnabled"] as? Boolean) ?: false
         )
 
         val appsMap = mutableMapOf<String, AppRefreshProfile>()

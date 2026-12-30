@@ -9,11 +9,12 @@ import org.junit.Test
 class UniversalRefreshCommandBuilderTest {
 
     @Test
-    fun buildBypassCommand_adaptiveWithSurfaceFlingerMode() {
+    fun buildBypassCommand_adaptiveLocksImmediatelyByDefault() {
         val cmd = UniversalRefreshCommandBuilder.buildBypassCommand(
             targetHz = 120,
             mode = RefreshMode.ADAPTIVE,
-            surfaceFlingerModeIndex = 2
+            surfaceFlingerModeIndex = 2,
+            minHz = 10
         )
 
         assertTrue(cmd.contains("settings put system min_refresh_rate 120"))
@@ -24,6 +25,24 @@ class UniversalRefreshCommandBuilderTest {
         assertTrue(cmd.contains("settings put system user_refresh_rate 120"))
         assertTrue(cmd.contains("settings put secure refresh_rate_mode 1"))
         assertTrue(cmd.contains("settings put secure oplus_customize_screen_refresh_rate 2"))
+    }
+
+    @Test
+    fun buildBypassCommand_adaptiveWithoutCompositorLockPreservesMinHz() {
+        val cmd = UniversalRefreshCommandBuilder.buildBypassCommand(
+            targetHz = 120,
+            mode = RefreshMode.ADAPTIVE,
+            surfaceFlingerModeIndex = 2,
+            minHz = 10,
+            lockCompositor = false
+        )
+
+        assertTrue(cmd.contains("settings put system min_refresh_rate 10"))
+        assertTrue(cmd.contains("settings put system peak_refresh_rate 120"))
+        assertFalse(cmd.contains("SurfaceFlinger"))
+        assertTrue(cmd.contains("settings delete system user_refresh_rate"))
+        assertTrue(cmd.contains("settings put secure refresh_rate_mode 1"))
+        assertFalse(cmd.contains("oplus_customize_screen_refresh_rate 2"))
     }
 
     @Test

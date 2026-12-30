@@ -104,6 +104,7 @@ fun AppsScreen(
         apps.filter { app ->
             val matchesFilter = when (selectedFilter) {
                 AppFilter.USER -> !app.isSystem || app.isLauncher
+                AppFilter.GAMES -> app.isGame
                 AppFilter.SYSTEM -> app.isSystem
                 AppFilter.CONFIGURED -> appProfiles.containsKey(app.packageName)
             }
